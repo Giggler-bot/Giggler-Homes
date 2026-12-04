@@ -1,3 +1,4 @@
+
 import type { RequestHandler } from "express";
 import jwt from "jsonwebtoken";
 
@@ -41,9 +42,30 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       throw new AppError("This account is not active", 403);
     }
 
+    const session = await prisma.authSession.findUnique({
+      where: {
+        id: payload.sid,
+      },
+      select: {
+        userId: true,
+        expiresAt: true,
+        revokedAt: true,
+      },
+    });
+
+    if (
+      !session ||
+      session.userId !== user.id ||
+      session.revokedAt !== null ||
+      session.expiresAt <= new Date()
+    ) {
+      throw new AppError("Session is invalid or has expired", 401);
+    }
+
     req.user = {
       id: user.id,
       role: user.role,
+      sessionId: payload.sid,
     };
 
     next();
@@ -52,10 +74,12 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       next(new AppError("Access token has expired", 401));
       return;
     }
+
     if (error instanceof jwt.JsonWebTokenError) {
       next(new AppError("Invalid access token", 401));
       return;
     }
+
     next(error);
   }
 };

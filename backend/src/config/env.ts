@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 
 // -----------------------------------------------------------------------------
@@ -87,14 +86,9 @@ if (!["development", "test", "production"].includes(nodeEnv)) {
 // Verification encryption key
 // -----------------------------------------------------------------------------
 
-const verificationEncryptionKey = getRequiredEnv(
-  "VERIFICATION_ENCRYPTION_KEY",
-);
+const verificationEncryptionKey = getRequiredEnv("VERIFICATION_ENCRYPTION_KEY");
 
-const decodedEncryptionKey = Buffer.from(
-  verificationEncryptionKey,
-  "base64",
-);
+const decodedEncryptionKey = Buffer.from(verificationEncryptionKey, "base64");
 
 if (
   decodedEncryptionKey.length !== 32 ||
@@ -111,8 +105,7 @@ if (
 
 const jwtAccessSecret = getSecretEnv("JWT_ACCESS_SECRET");
 
-const jwtAccessExpiresIn =
-  process.env.JWT_ACCESS_EXPIRES_IN?.trim() || "15m";
+const jwtAccessExpiresIn = process.env.JWT_ACCESS_EXPIRES_IN?.trim() || "15m";
 
 if (!/^[1-9]\d*[smhd]$/.test(jwtAccessExpiresIn)) {
   throw new Error(
@@ -121,27 +114,24 @@ if (!/^[1-9]\d*[smhd]$/.test(jwtAccessExpiresIn)) {
 }
 
 // -----------------------------------------------------------------------------
+// Authentication session configuration
+// -----------------------------------------------------------------------------
+
+const refreshTokenTtlDays = getIntEnv("REFRESH_TOKEN_TTL_DAYS", 14);
+
+const authSessionTtlDays = getIntEnv("AUTH_SESSION_TTL_DAYS", 90);
+
+// -----------------------------------------------------------------------------
 // Application configuration
 // -----------------------------------------------------------------------------
 
 const port = getIntEnv("PORT", 5000, 1, 65535);
 
-const propertyRetentionDays = getIntEnv(
-  "PROPERTY_RETENTION_DAYS",
-  30,
-);
+const propertyRetentionDays = getIntEnv("PROPERTY_RETENTION_DAYS", 30);
 
-const bcryptSaltRounds = getIntEnv(
-  "BCRYPT_SALT_ROUNDS",
-  12,
-  10,
-  15,
-);
+const bcryptSaltRounds = getIntEnv("BCRYPT_SALT_ROUNDS", 12, 10, 15);
 
-const frontendUrl = getUrlEnv(
-  "FRONTEND_URL",
-  "http://localhost:5173",
-);
+const frontendUrl = getUrlEnv("FRONTEND_URL", "http://localhost:5173");
 
 // -----------------------------------------------------------------------------
 // Export validated environment configuration
@@ -158,6 +148,9 @@ export const env = {
 
   jwtAccessSecret,
   jwtAccessExpiresIn,
+
+  refreshTokenTtlDays,
+  authSessionTtlDays,
 
   bcryptSaltRounds,
 

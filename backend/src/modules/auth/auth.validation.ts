@@ -40,3 +40,13 @@ export const loginSchema = z.object({
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+
+
+export const refreshTokenSchema = z.object({
+  refreshToken: z
+    .string()
+    .min(1, { message: "Refresh token is required" })
+    .max(100, { message: "Invalid refresh token" }),
+});
+
+export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;

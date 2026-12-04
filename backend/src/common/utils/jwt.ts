@@ -8,6 +8,7 @@ import type { UserRole } from "../types/role.js";
 export type AccessTokenPayload = {
   userId: string;
   role: UserRole;
+  sid: string;
 };
 
 export function generateAccessToken(payload: AccessTokenPayload): string {
@@ -27,7 +28,9 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
     typeof decoded.userId !== "string" ||
     !decoded.userId ||
     typeof decoded.role !== "string" ||
-    !decoded.role
+    !decoded.role ||
+    typeof decoded.sid !== "string" ||
+    !decoded.sid
   ) {
     throw new jwt.JsonWebTokenError("Invalid access token");
   }
@@ -35,5 +38,6 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
   return {
     userId: decoded.userId,
     role: decoded.role as UserRole,
+    sid: decoded.sid,
   };
 }
