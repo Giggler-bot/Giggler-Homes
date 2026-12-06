@@ -7,8 +7,8 @@
 **Database:** Neon PostgreSQL
 **Authentication:** JWT and bcryptjs
 **Validation:** Zod
-**Current Progress:** Phase 14 Complete — Verification
-**Next Milestone:** Phase 15 — Reports and Moderation
+**Current Progress:** Backend implementation and module testing complete through Phase 18 — Authentication and Session Management
+**Next Milestone:** Backend Handover and Frontend Integration Preparation
 
 ---
 
@@ -367,7 +367,7 @@ The backend is being built incrementally. Each phase is implemented, tested, and
 | Phase 3 | API structure and error handling | Complete |
 | Phase 4 | PostgreSQL + Neon + Prisma | Complete |
 | Phase 5 | User database foundation | Complete |
-| Phase 6 | Authentication | Complete |
+| Phase 6 | Initial authentication | Complete |
 | Phase 7 | Role-Based Authorization | Complete |
 | Phase 8 | Property Foundation | Complete |
 | Phase 9 | Listings | Complete |
@@ -376,10 +376,11 @@ The backend is being built incrementally. Each phase is implemented, tested, and
 | Phase 12 | Favorites | Complete |
 | Phase 13 | Inquiries | Complete |
 | Phase 14 | Verification | Complete |
-| Phase 15 | Reports and Moderation | Planned |
-| Phase 16 | Administration | Planned |
-| Phase 17 | Testing + API Documentation | Planned |
-| Phase 18 | Deployment | Planned |
+| Phase 15 | Reports and Moderation | Complete |
+| Phase 16 | Administration | Complete |
+| Phase 17 | Backend Integration and Testing | Complete |
+| Phase 18 | Authentication and Session Management | Complete |
+| Phase 19 | Deployment | Not started |
 
 # Phase 1 — Express and TypeScript Foundation
 
@@ -6292,189 +6293,574 @@ The Verification domain is ready for frontend integration and for future adminis
 
 ---
 
-# Latest Project Status
+# Phase 15 — Reports and Moderation
 
-## Current Progress Summary
+**Status:** Complete
+
+## Goal
+
+Implement a listing-reporting workflow for authenticated users and an administrative moderation workflow for investigating reports and taking documented action against listings or their owners.
+
+## Report Submission
+
+Reports are submitted against a specific listing.
+
+### Supported report reasons
+
+```prisma
+enum ListingReportReason {
+  FRAUD
+  SCAM
+  MISLEADING_INFORMATION
+  DUPLICATE_LISTING
+  WRONG_PRICE
+  WRONG_LOCATION
+  ALREADY_UNAVAILABLE
+  INAPPROPRIATE_CONTENT
+  OTHER
+}
+```
+
+### Submission rules implemented
+
+- The reporter must be authenticated.
+- Only an active listing whose property has not been soft-deleted can be reported.
+- A user cannot report their own listing.
+- A reporter may have only one active report for a listing. Active means `PENDING` or `UNDER_REVIEW`.
+- A new report can be submitted after the earlier report is no longer active.
+- A reporter is limited to 10 reports per UTC calendar day, counting reports regardless of their current status.
+- A database transaction locks the reporter row while enforcing the daily limit and active-report rule, protecting the limit from concurrent submissions.
+- The database's partial unique index provides a second layer of protection against duplicate active reports.
+
+## Report Lifecycle
 
 ```text
-Phase 1  ✅ Backend Project Setup
-Phase 2  ✅ Express Configuration
+PENDING
+   ↓
+UNDER_REVIEW
+   ├── RESOLVED
+   └── DISMISSED
+```
+
+Only pending reports can be moved into review. Only reports under review can be resolved or dismissed. Resolving a report does not itself change the listing's status; moderation actions are explicit operations.
+
+## Reporter-facing functionality
+
+Authenticated users can:
+
+- Submit a report for a listing.
+- List their own reports with pagination.
+- Retrieve an individual report they submitted.
+
+The reporter receives a restricted representation of their report. They do not receive the administrative report record or internal moderation details.
+
+The API maps internal report statuses to reporter-facing outcomes:
+
+| Internal status | Reporter-facing outcome |
+|---|---|
+| `PENDING` | `RECEIVED` |
+| `UNDER_REVIEW` | `UNDER_REVIEW` |
+| `RESOLVED` | `ACTION_TAKEN` |
+| `DISMISSED` | `NO_ACTION` |
+
+## Administrative moderation queue
+
+Administrators can retrieve a paginated queue grouped by listing. The queue includes report counts, distinct reporter counts, oldest report date, and a severity classification. Reports marked `ALREADY_UNAVAILABLE` are counted separately as low-severity reports; a group is classified `LOW` when all its reports have that reason, otherwise `NORMAL`.
+
+The queue supports filtering by report status and reason. It also handles reports whose listing relation is no longer available.
+
+## Moderation actions
+
+The supported action types are:
+
+```prisma
+enum ModerationActionType {
+  SUSPEND_LISTING
+  REMOVE_LISTING
+  RESTORE_LISTING
+  WARN_USER
+  SUSPEND_USER
+  BAN_USER
+}
+```
+
+Each moderation action requires a non-empty reason of no more than 1,000 characters.
+
+### Listing actions
+
+- `SUSPEND_LISTING` changes the listing status to `SUSPENDED`.
+- `REMOVE_LISTING` changes the listing status to `REMOVED`.
+- `RESTORE_LISTING` restores the status that preceded the moderation restriction sequence, using the recorded moderation history. It does not blindly set the listing to `ACTIVE`.
+
+### User actions
+
+- `WARN_USER` records a warning without changing the user's status.
+- `SUSPEND_USER` changes the user's status to `SUSPENDED`.
+- `BAN_USER` changes the user's status to `BANNED`.
+
+The service rejects invalid or repeated state transitions.
+
+## Moderation integrity and audit history
+
+A moderation action is performed in a database transaction. The service locks the report, listing, and listing owner, re-reads state after obtaining the locks, validates the action, updates the target state, and records the moderation action. If recording the action fails, the transaction rolls back the associated state change.
+
+The `ModerationActions` record stores:
+
+- The report and administrator associated with the action.
+- The action type and reason.
+- Previous and new listing status, when applicable.
+- Previous and new user status, when applicable.
+- The action timestamp.
+
+Administrators can retrieve moderation history. An administrator cannot investigate or moderate a listing or user associated with themselves.
+
+## Data retention fields
+
+The `Report` model includes fields for preserving report context and controlling retention:
+
+- `sourceListingId`
+- `listingSnapshot`
+- `archivedAt`
+- `retentionExpiresAt`
+- `retentionHoldAt`
+- `retentionHoldReason`
+- `retentionHoldById`
+- `retentionHoldReleasedAt`
+- `retentionHoldReleasedById`
+
+The report and moderation records are designed to preserve historical evidence when related records are later removed. Retention and purge behavior is handled by the relevant retention workflow rather than by ordinary report endpoints.
+
+## Report API routes
+
+User routes are mounted under `/api/v1/reports`:
+
+```http
+POST /api/v1/reports/listings/:listingId
+GET  /api/v1/reports/me
+GET  /api/v1/reports/me/:reportId
+```
+
+Administrative routes are mounted under `/api/v1/admin/reports` and require authentication plus the `ADMIN` role:
+
+```http
+GET   /api/v1/admin/reports
+GET   /api/v1/admin/reports/:reportId
+PATCH /api/v1/admin/reports/:reportId/review
+PATCH /api/v1/admin/reports/:reportId/resolve
+PATCH /api/v1/admin/reports/:reportId/dismiss
+POST  /api/v1/admin/reports/:reportId/actions
+GET   /api/v1/admin/reports/:reportId/history
+```
+
+## Result
+
+Phase 15 is complete. Report submission, reporter access, the administrative queue, report lifecycle transitions, moderation actions, and moderation history are implemented.
+
+---
+
+# Phase 16 — Administration
+
+**Status:** Complete
+
+## Goal
+
+Provide protected administrative entry points for platform administration and verification review.
+
+## Authorization boundary
+
+The admin router applies authentication and the `ADMIN` role requirement to all routes registered beneath it:
+
+```text
+authenticate
+     ↓
+authorizeRoles("ADMIN")
+     ↓
+Administrative controller
+```
+
+The report moderation API is mounted separately at `/api/v1/admin/reports`, with its own authentication and administrator authorization middleware.
+
+## Admin dashboard
+
+The dashboard endpoint is:
+
+```http
+GET /api/v1/admin/dashboard
+```
+
+It returns a successful response containing the authenticated administrator's request identity. The current implementation is a basic dashboard entry point; it does not yet return aggregated platform analytics or operational metrics.
+
+## Verification administration
+
+The admin router exposes administrative operations for the three verification domains.
+
+### User verification
+
+```http
+GET   /api/v1/admin/verifications/users
+GET   /api/v1/admin/verifications/users/:verificationId
+PATCH /api/v1/admin/verifications/users/:verificationId/approve
+PATCH /api/v1/admin/verifications/users/:verificationId/reject
+```
+
+### Ownership verification
+
+```http
+GET   /api/v1/admin/verifications/ownership
+GET   /api/v1/admin/verifications/ownership/:verificationId
+PATCH /api/v1/admin/verifications/ownership/:verificationId/approve
+PATCH /api/v1/admin/verifications/ownership/:verificationId/reject
+```
+
+### Business verification
+
+```http
+GET   /api/v1/admin/verifications/business
+GET   /api/v1/admin/verifications/business/:verificationId
+PATCH /api/v1/admin/verifications/business/:verificationId/approve
+PATCH /api/v1/admin/verifications/business/:verificationId/reject
+```
+
+Queue endpoints use the verification queue pagination schema. Resource identifiers and rejection payloads are validated before the controllers execute.
+
+Verification review operations use the verification services and their established business rules, rather than duplicating those rules inside the admin router.
+
+## Scope clarification
+
+The completed Administration phase covers the implemented dashboard entry point and protected administrative verification operations. It should not be documented as a complete analytics dashboard, user-management console, or general-purpose administrative CMS; those capabilities are not represented by the current admin module implementation.
+
+## Result
+
+Phase 16 is complete for the administrative functionality currently implemented. The frontend should build its admin screens around these actual endpoints and response contracts.
+
+---
+
+# Phase 17 — Backend Integration and Testing
+
+**Status:** Complete
+
+## Goal
+
+Verify that the completed backend domains work together, that the database schema and migrations are consistent, and that the implemented workflows enforce their business and authorization rules.
+
+## Integration and database work completed
+
+- Completed the backend module implementation sequence through Administration.
+- Reconciled the Prisma schema with the existing Neon PostgreSQL database.
+- Applied the reviewed schema reconciliation migration.
+- Preserved migration history; applied migrations are not edited retroactively.
+- Renamed the verification access-log table to `VerificationAuditLog` while preserving its existing records.
+- Verified the resulting verification audit-log records and relevant indexes after migration.
+- Validated the Prisma schema and confirmed the migration status was up to date at the end of the reconciliation work.
+- Confirmed TypeScript checks after the final backend changes.
+
+## Module testing
+
+The modules were tested during their respective implementation phases rather than being left until the end. The completed workflow included property, listing, media, amenity, favorite, inquiry, verification, reports/moderation, administration, and authentication/session testing.
+
+Testing included successful operations and relevant failure cases such as invalid input, missing resources, unauthorized access, ownership violations, invalid lifecycle transitions, and concurrency-sensitive operations where applicable.
+
+The property/media concurrency work included testing both relevant operation orderings and exercising the actual property soft-delete service.
+
+## Final authentication test milestone
+
+The authentication workflow received a dedicated test sequence covering web and mobile login/refresh delivery, session handling, logout/revocation behavior, and refresh-token rotation.
+
+The final concurrent-refresh test used two requests attempting to consume the same refresh token concurrently. The observed behavior was:
+
+- One request received `200` and completed the refresh.
+- The competing request received `401` because reuse was detected.
+- The session was revoked as a result of the reuse policy.
+- The access token from the successful response was then rejected by the protected endpoint because its session had been revoked.
+
+This is the implemented strict reuse-detection policy. A concurrent refresh race can therefore require the user to authenticate again; frontend refresh handling must avoid issuing duplicate refresh requests for the same session.
+
+## Verification commands used
+
+```powershell
+npx prisma validate
+npx prisma migrate status
+npx tsc --noEmit
+```
+
+These commands validate the Prisma schema, report migration state, and type-check the TypeScript project respectively. They are not substitutes for runtime integration tests.
+
+## Result
+
+Phase 17 is complete. Backend module implementation and testing are complete for the current scope. This milestone does not claim that production deployment, production load testing, or every possible hosting configuration has been tested.
+
+---
+
+# Phase 18 — Authentication and Session Management
+
+**Status:** Complete
+
+## Goal
+
+Replace the initial single-token authentication workflow with a session-based design that supports multiple devices, refresh-token rotation, session revocation, and separate web/mobile token delivery.
+
+## Session and token model
+
+The implementation uses two related database models:
+
+```text
+AuthSession
+    └── RefreshToken[]
+```
+
+- `AuthSession` represents one authenticated device/client session.
+- `RefreshToken` represents a rotating credential belonging to that session.
+- Each session has its own refresh-token chain.
+- `AuthSession.clientType` identifies the session as `WEB` or `MOBILE`.
+- `clientType` is stored on the session, not on each refresh-token row.
+
+The access token includes the session ID (`sid`) as well as the user ID and role. Protected requests validate both the user and the referenced session.
+
+## Token lifetimes
+
+| Credential | Lifetime |
+|---|---|
+| Access token | 15 minutes |
+| Refresh token | 14 days, rolling |
+| Auth session | 90 days, absolute |
+
+A newly issued refresh token expires at the earlier of its rolling 14-day expiry or the absolute session expiry. Refreshing a session does not extend the 90-day absolute session lifetime.
+
+The refresh-token and session lifetime values are configurable through:
+
+```env
+REFRESH_TOKEN_TTL_DAYS=14
+AUTH_SESSION_TTL_DAYS=90
+```
+
+## Refresh-token security
+
+- Refresh tokens are generated as opaque random values.
+- The raw refresh token is delivered to the client but is not stored in the database.
+- The database stores a SHA-256 hash of the refresh token.
+- A successful refresh consumes the current token and creates a replacement token.
+- The previous token is marked as used.
+- A conditional database update ensures that a token cannot be successfully consumed twice.
+- Reuse of a consumed token revokes the associated session and its refresh tokens.
+- Reuse detection affects the associated device session, not every other session belonging to the user.
+- Refresh-token processing checks the session's client type before applying reuse handling, so presenting a token through the wrong delivery channel does not trigger reuse revocation.
+
+The reuse-detection transaction commits its revocation before the service returns the authentication error. This ensures that the security response is not rolled back by throwing inside the transaction.
+
+## Access-token validation
+
+Protected requests use the bearer access token:
+
+```http
+Authorization: Bearer ACCESS_TOKEN
+```
+
+The authentication middleware validates:
+
+1. The authorization header format.
+2. The access-token signature and expiry.
+3. The presence of the session ID in the token payload.
+4. The existence of the user and the user's active account state.
+5. The existence of the referenced session.
+6. Session ownership by the authenticated user.
+7. That the session has not been revoked or expired.
+
+The authenticated request context includes the user's ID, role, and session ID.
+
+## Web and mobile delivery
+
+The client type is selected using:
+
+```http
+X-Client-Type: WEB
+```
+
+or:
+
+```http
+X-Client-Type: MOBILE
+```
+
+If the header is absent, the backend treats the request as `WEB`. Unsupported values are rejected.
+
+### Web
+
+- The refresh token is delivered in an `HttpOnly` cookie.
+- The refresh token is not included in the login or refresh JSON response.
+- Cookie path is `/api/v1/auth`.
+- `SameSite` is `Lax`.
+- `Secure` is enabled in production and disabled for local development.
+- The cookie is host-only because no cookie domain is configured.
+- Cookie max-age is based on the actual refresh-token expiry remaining.
+- Browser refresh requests must have an `Origin` exactly matching `FRONTEND_URL`.
+- The web refresh endpoint rejects a refresh token supplied in the request body.
+- Credentialed CORS is configured for the exact frontend origin.
+
+The browser frontend must send credentialed requests, for example by using `credentials: "include"` with Fetch.
+
+### Mobile
+
+- The refresh token is returned in the JSON response.
+- Mobile refresh requests send the refresh token in the request body.
+- The mobile refresh endpoint rejects a refresh token delivered through a cookie.
+- The mobile application is responsible for storing the refresh token in platform-backed secure storage, such as iOS Keychain or Android Keystore-backed storage.
+
+The backend does not store the mobile refresh token in client storage; secure persistence is a frontend/mobile responsibility.
+
+## Session management
+
+The backend supports:
+
+- Logging out the current session.
+- Logging out all sessions for the authenticated user.
+- Listing active sessions.
+- Revoking a selected session belonging to the authenticated user.
+- Identifying the current session in the session-list response.
+
+Revoking a session also revokes its active refresh tokens. Revoking one device does not revoke other devices.
+
+## Authentication endpoints
+
+Mounted under `/api/v1/auth`:
+
+```http
+POST   /api/v1/auth/register
+POST   /api/v1/auth/login
+POST   /api/v1/auth/refresh
+GET    /api/v1/auth/me
+POST   /api/v1/auth/logout
+POST   /api/v1/auth/logout-all
+GET    /api/v1/auth/sessions
+DELETE /api/v1/auth/sessions/:sessionId
+```
+
+`/register`, `/login`, and `/refresh` are public endpoints. `/me`, `/logout`, `/logout-all`, `/sessions`, and session revocation require a valid access token.
+
+## Environment and application configuration
+
+The authentication workflow relies on:
+
+```env
+FRONTEND_URL=http://localhost:5173
+JWT_ACCESS_EXPIRES_IN=15m
+REFRESH_TOKEN_TTL_DAYS=14
+AUTH_SESSION_TTL_DAYS=90
+```
+
+The application uses cookie parsing and credentialed CORS. The frontend origin must match the configured `FRONTEND_URL`.
+
+## Result
+
+Phase 18 is complete. The backend supports multi-session authentication for web and mobile clients, rotating hashed refresh tokens, session-bound access tokens, refresh-token reuse detection, and per-session revocation.
+
+---
+
+# Latest Project Status
+
+## Completed Development Phases
+
+```text
+Phase 1  ✅ Express + TypeScript Foundation
+Phase 2  ✅ Environment Configuration
 Phase 3  ✅ API Structure and Error Handling
 Phase 4  ✅ PostgreSQL + Neon + Prisma
 Phase 5  ✅ User Database Foundation
-Phase 6  ✅ Authentication
+Phase 6  ✅ Initial Authentication
 Phase 7  ✅ Role-Based Authorization
 Phase 8  ✅ Property Foundation
-Phase 9  ✅ Listing Module
+Phase 9  ✅ Listings
 Phase 10 ✅ Media Management
 Phase 11 ✅ Amenities
 Phase 12 ✅ Favorites
 Phase 13 ✅ Inquiries
 Phase 14 ✅ Verification
-Phase 15 ⏭️ Reports and Moderation
+Phase 15 ✅ Reports and Moderation
+Phase 16 ✅ Administration
+Phase 17 ✅ Backend Integration and Testing
+Phase 18 ✅ Authentication and Session Management
 ```
 
-## Current Project Structure
+**Implementation status:** All planned backend domains and authentication/session workflows have been implemented and tested.
+
+**Deployment status:** Not started. Deployment is intentionally outside the current milestone.
+
+## Current Domain Status
 
 ```text
-Authentication       ✅
-Authorization        ✅
-Property Foundation  ✅
-Listing Module       ✅
-Media Module         ✅
-Amenities Module     ✅
-Favorites Module     ✅
-Inquiry Module       ✅
-Verification Module  ✅
-Reports Module       ⏭️
-Administration       ⏳
+Authentication and Sessions  ✅
+Authorization                ✅
+Properties                   ✅
+Listings                     ✅
+Media                        ✅
+Amenities                    ✅
+Favorites                    ✅
+Inquiries                    ✅
+Verification                 ✅
+Reports and Moderation       ✅
+Administration               ✅
 ```
 
-## Current API Endpoints
+## Testing and Integration Status
 
-### Authentication
+The backend modules were tested during their respective development phases. The final authentication and session-management workflow was also tested, including web and mobile token delivery, refresh-token rotation, session revocation, and concurrent refresh behavior.
 
-```text
-POST /api/v1/auth/register
-POST /api/v1/auth/login
-GET  /api/v1/auth/me
-```
-
-### Verification
-
-```text
-POST  /api/v1/verifications/user
-GET   /api/v1/verifications/user/me
-
-POST  /api/v1/verifications/ownership/properties/:propertyId
-GET   /api/v1/verifications/ownership/properties/:propertyId
-
-POST  /api/v1/verifications/business
-GET   /api/v1/verifications/business/me
-
-PATCH /api/v1/verifications/user/:verificationId/approve
-PATCH /api/v1/verifications/user/:verificationId/reject
-
-PATCH /api/v1/verifications/ownership/:verificationId/approve
-PATCH /api/v1/verifications/ownership/:verificationId/reject
-
-PATCH /api/v1/verifications/business/:verificationId/approve
-PATCH /api/v1/verifications/business/:verificationId/reject
-```
-
-The full historical API documentation for the earlier modules remains in their respective phase sections above.
-
-## Current Security Model
-
-```text
-JWT authentication
-      ↓
-Role-based authorization where applicable
-      ↓
-Resource ownership checks
-      ↓
-Service-level business rules
-      ↓
-Centralized error handling
-```
-
-Verification adds a particularly important rule:
-
-```text
-Sensitive evidence
-      ↓
-Authenticated verification workflow
-      ↓
-No public listing/property exposure
-```
+The completed backend testing milestone does not mean that every possible production environment or deployment scenario has been exercised. Deployment-specific validation remains for the deployment phase.
 
 ## Current Migration State
 
-The database contains the schema required by the completed phases through Verification. Migration history is preserved and applied migrations are treated as immutable.
+The latest recorded database reconciliation and authentication/session schema migrations have been applied. The migration history is preserved; previously applied migrations are treated as immutable.
 
-## Documentation Milestone
+Before frontend integration, the backend ZIP and the current database schema/migration history should remain the implementation references. This document must not replace verification against the actual source code.
 
-**Status:** Complete through Phase 14.
+## Next Milestone — Backend Handover and Frontend Integration Preparation
 
-Phase 14 — Verification has been implemented, tested, and documented. The backend documentation is now synchronized with the completed Verification domain.
+The next milestone is documentation and integration preparation, not additional backend feature development.
 
-### Documentation Order
-
-```text
-Phase 14 Complete
-      ↓
-Update backend-dev.md
-      ↓
-Review architecture against actual implementation
-      ↓
-Phase 15 — Reports and Moderation
-```
-
----
-
-# Next Phase
-
-## Phase 15 — Reports and Moderation
-
-The next planned backend domain is **Reports and Moderation**.
-
-The exact Phase 15 design should be finalized before implementation, following the established process:
+The work will proceed in this order:
 
 ```text
-Business Rules
-      ↓
-Data Model
-      ↓
-Migration
-      ↓
-Validation
-      ↓
-Service
-      ↓
-Controller
-      ↓
-Routes
-      ↓
-Authorization
-      ↓
-Testing
-      ↓
-Documentation
+Update backend development history
+          ↓
+Synchronize architecture documentation
+          ↓
+Document the actual project structure
+          ↓
+Prepare a verified API reference
+          ↓
+Record frontend integration requirements
+          ↓
+Begin frontend implementation incrementally
 ```
 
-Potential areas to define during Phase 15 planning include:
+Frontend development will follow a page-by-page workflow:
 
-- What users can report.
-- Which resources can receive reports.
-- Report categories and severity.
-- Duplicate-report rules.
-- Report lifecycle.
-- Moderator/admin actions.
-- Whether reported resources are automatically hidden or only manually moderated.
-- Evidence attached to reports.
-- Reporter privacy.
-- Abuse prevention and rate limiting.
-- Audit requirements.
+1. Review the approved design for one page.
+2. Implement that page.
+3. Connect it to the existing backend endpoints and data contracts.
+4. Test functionality and responsive behavior.
+5. Fix demonstrated integration issues.
+6. Proceed to the next page.
 
-These are planning questions for Phase 15 and are not treated as implemented features yet.
+Backend changes during frontend development should be limited to requirements demonstrated by actual integration. Completed modules will not be reopened for speculative refactoring.
+
+## Deployment
+
+Deployment is Phase 19 and is not part of the current work. Deployment readiness documentation may be prepared, but no production deployment is being performed at this stage.
 
 ---
 
 # Documentation Rule Going Forward
 
-After each major domain is completed:
+Keep the historical development record, but ensure the current status always reflects the implemented code.
 
 ```text
-Implementation
-      ↓
-Testing
-      ↓
-Documentation
-      ↓
-Architecture review
-      ↓
-Next domain
+Implement
+   ↓
+Test
+   ↓
+Document the actual result
+   ↓
+Update project status
 ```
 
-This keeps the documentation synchronized with the actual backend rather than allowing it to become a separate, outdated description of the system.
-
+When a decision changes, record the final decision and identify what it supersedes rather than silently rewriting the historical record.
