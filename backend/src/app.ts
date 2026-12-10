@@ -15,6 +15,7 @@ import { prisma } from "./lib/prisma.js";
 import authRouter from "./modules/auth/auth.routes.js";
 import adminRouter from "./modules/admin/admin.routes.js";
 
+import locationRouter from "./modules/locations/location.routes.js";
 import propertyRouter from "./modules/properties/property.routes.js";
 import listingRouter from "./modules/listings/listing.routes.js";
 import mediaRouter from "./modules/media/media.routes.js";
@@ -102,6 +103,8 @@ app.use("/api/v1/properties", propertyRouter);
 app.use("/api/v1/listings", listingRouter);
 
 app.use("/api/v1/media", mediaRouter);
+
+app.use("/api/v1/locations", locationRouter);
 
 app.use("/api/v1/amenities", amenityRouter);
 
