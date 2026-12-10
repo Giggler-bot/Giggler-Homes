@@ -14,3 +14,12 @@ export function generateSlug(title: string): string {
 
         return `${baseSlug}-${random}`;
 }
+
+export function generateStableSlug(value: string): string {
+  return value
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+}

@@ -42,6 +42,12 @@ enum GhanaRegion {
   AHAFO
 }
 
+enum LocationLevel {
+  REGION
+  DISTRICT
+  AREA
+}
+
 enum ListingStatus {
   DRAFT
   PENDING_REVIEW
@@ -298,20 +304,29 @@ model Property {
 }
 
 model Location {
-  id         String      @id @default(uuid())
+  id         String        @id @default(uuid())
   region     GhanaRegion
+  level      LocationLevel @default(REGION)
   district   String?
   area       String?
   landmark   String?
-  slug       String      @unique
+  slug       String        @unique
+
+  parentId   String?
+  parent     Location?     @relation("LocationHierarchy", fields: [parentId], references: [id])
+  children   Location[]    @relation("LocationHierarchy")
+
   latitude   Float?
   longitude  Float?
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
   properties Property[]
 
   @@unique([region, district, area])
   @@index([region, district, area])
+  @@index([level])
+  @@index([parentId])
 }
 
 model PropertyCategory {

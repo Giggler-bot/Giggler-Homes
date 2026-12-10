@@ -79,7 +79,7 @@ const booleanQuery = z
 const listingQuerySchema = z
   .object({
     listingType: z.enum(listingQueryTypes).optional(),
-    region: z.enum(ghanaRegions).optional(),
+    locationId: z.uuid().optional(),
     propertyTypeId: z.uuid().optional(),
     minPrice: z.coerce.number().nonnegative().optional(),
     maxPrice: z.coerce.number().nonnegative().optional(),
@@ -103,6 +103,7 @@ const listingQuerySchema = z
       });
     }
   });
+  
 export const getListingsQuerySchema = z.object({
   query: listingQuerySchema,
 });

@@ -81,12 +81,11 @@ export async function createListing(input: createListingInput) {
   });
 }
 
-
 type GetActiveListingsFilters = {
   page: number;
   limit: number;
   listingType?: ListingType;
-  region?: GhanaRegion;
+  locationId?: string;
   propertyTypeId?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -95,12 +94,43 @@ type GetActiveListingsFilters = {
   isFurnished?: boolean;
 };
 
+async function getLocationHierarchyIds(locationId: string) {
+  const location = await prisma.location.findUnique({
+    where: { id: locationId },
+    select: {
+      id: true,
+      children: {
+        select: {
+          id: true,
+          children: {
+            select: {
+              id: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!location) {
+    throw new AppError("Location not found", 404);
+  }
+
+  return [
+    location.id,
+    ...location.children.flatMap((child) => [
+      child.id,
+      ...child.children.map((area) => area.id),
+    ]),
+  ];
+}
+
 export async function getActiveListings(filters: GetActiveListingsFilters) {
   const {
     page,
     limit,
     listingType,
-    region,
+    locationId,
     propertyTypeId,
     minPrice,
     maxPrice,
@@ -111,12 +141,16 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
 
   const skip = (page - 1) * limit;
 
+  const locationIds = locationId
+    ? await getLocationHierarchyIds(locationId)
+    : undefined;
+
   const propertyFilters: Prisma.PropertyWhereInput = {
     deletedAt: null,
 
-    ...(region && {
-      location: {
-        region,
+    ...(locationIds && {
+      locationId: {
+        in: locationIds,
       },
     }),
 
@@ -163,12 +197,10 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
   const [listings, total] = await Promise.all([
     prisma.listing.findMany({
       where,
-
       include: {
         property: {
           include: {
             location: true,
-
             propertyType: {
               include: {
                 category: true,
@@ -177,21 +209,12 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
           },
         },
       },
-      orderBy: [
-        {
-          isFeatured: "desc",
-        },
-        {
-          createdAt: "desc",
-        },
-      ],
+      orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
       skip,
       take: limit,
     }),
 
-    prisma.listing.count({
-      where,
-    }),
+    prisma.listing.count({ where }),
   ]);
 
   return {
@@ -213,7 +236,7 @@ export async function getActiveListingById(listingId: string) {
       deletedAt: null,
       property: {
         deletedAt: null,
-      }
+      },
     },
     include: {
       property: {

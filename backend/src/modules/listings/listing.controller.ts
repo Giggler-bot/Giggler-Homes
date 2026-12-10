@@ -12,18 +12,12 @@ import {
   markListingAsRented,
   archiveListing,
 } from "./listing.service.js";
-import {
-  Prisma,
-  GhanaRegion,
-  ListingType,
-} from "../../generated/prisma/client.js";
-
+import { ListingType } from "../../generated/prisma/client.js";
 
 export async function createListingController(req: Request, res: Response) {
   const listing = await createListing({
-     ...req.body,
+    ...req.body,
     userId: req.user!.id,
-
   });
 
   res.status(201).json({
@@ -33,12 +27,15 @@ export async function createListingController(req: Request, res: Response) {
   });
 }
 
-export async function getActiveListingsController(req: Request, res: Response) {
+export async function getActiveListingsController(
+  req: Request,
+  res: Response,
+) {
   const query = req.query as unknown as {
     page: number;
     limit: number;
     listingType?: ListingType;
-    region?: GhanaRegion;
+    locationId?: string;
     propertyTypeId?: string;
     minPrice?: number;
     maxPrice?: number;
@@ -55,6 +52,7 @@ export async function getActiveListingsController(req: Request, res: Response) {
     page,
     limit,
   });
+
   res.status(200).json({
     success: true,
     message: "Listings retrieved successfully",
@@ -186,12 +184,10 @@ export async function markListingRentedController(
 }
 
 export async function archiveListingController(
-   req: Request<{ listingId: string }>,
+  req: Request<{ listingId: string }>,
   res: Response,
 ) {
-  const listing = await archiveListing(
-    req.params.listingId,
-  );
+  const listing = await archiveListing(req.params.listingId);
 
   res.status(200).json({
     success: true,
