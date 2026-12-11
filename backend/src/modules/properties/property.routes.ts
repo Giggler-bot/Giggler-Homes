@@ -5,6 +5,7 @@ import { authorizeRoles } from "../../middleware/authorizeRoles.js";
 import { authorizePropertyOwner } from "../../middleware/authorizePropertyOwner.js";
 
 import {
+  getPropertyTypesController,
   assignPropertyAmenityController,
   createPropertyController,
   updatePropertyController,
@@ -46,6 +47,9 @@ import { uploadMediaFile } from "../../middleware/upload.middleware.js";
 import { validateMediaFile } from "../../middleware/validateMediaFile.js";
 
 const propertyRouter = Router();
+
+// Public property catalogue
+propertyRouter.get("/types", getPropertyTypesController);
 
 propertyRouter.post(
   "/",
@@ -143,3 +147,4 @@ propertyRouter.post(
 );
 
 export default propertyRouter;
+

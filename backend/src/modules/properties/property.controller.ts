@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import {
+  getPropertyTypes,
   assignAmenityToProperty,
   createProperty,
   updateProperty,
@@ -10,6 +11,19 @@ import {
   getRecentlyDeletedProperties,
   restoreProperty,
 } from "./property.service.js";
+
+export async function getPropertyTypesController(
+  _req: Request,
+  res: Response,
+) {
+  const propertyTypes = await getPropertyTypes();
+
+  res.status(200).json({
+    success: true,
+    message: "Property types retrieved successfully",
+    data: propertyTypes,
+  });
+}
 
 export async function createPropertyController(req: Request, res: Response) {
   const property = await createProperty({

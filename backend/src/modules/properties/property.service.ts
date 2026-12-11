@@ -34,6 +34,33 @@ type UpdatePropertyInput = {
   isFurnished?: boolean;
 };
 
+
+export async function getPropertyTypes() {
+  return prisma.propertyType.findMany({
+    select: {
+      id: true,
+      name: true,
+      category: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+    orderBy: [
+      {
+        category: {
+          name: "asc",
+        },
+      },
+      {
+        name: "asc",
+      },
+    ],
+  });
+}
+
+
 export async function createProperty(data: CreatePropertyInput) {
   const slug = generateSlug(data.title);
 
