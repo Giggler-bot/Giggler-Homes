@@ -4,6 +4,11 @@ import { Search, Home, KeyRound } from "lucide-react";
 import { LocationSelector } from "./location-selector";
 import { usePropertyTypes } from "../../hooks/use-property-types";
 
+import { useListings } from "../../hooks/use-listings";
+import type { GetListingsParams } from "../../api/listings.api";
+
+import { useNavigate } from "@tanstack/react-router";
+
 type ListingType = "SALE" | "RENT";
 
 const budgetOptions = [
@@ -16,6 +21,8 @@ const budgetOptions = [
 ];
 
 export function PropertySearch() {
+  const navigate = useNavigate();
+
   const [listingType, setListingType] = useState<ListingType>("SALE");
   const [locationId, setLocationId] = useState<string>();
   const [propertyTypeId, setPropertyTypeId] = useState<string>();
@@ -29,6 +36,16 @@ export function PropertySearch() {
     ...new Set(propertyTypes?.map((type) => type.category.name) ?? []),
   ];
 
+  const [searchParams, setSearchParams] = useState<GetListingsParams | null>(
+    null,
+  );
+
+  const {
+    data: searchResults,
+    isFetching,
+    isError: isSearchError,
+  } = useListings(searchParams ?? {}, Boolean(searchParams));
+
   const selectedBudget =
     budgetOptions.find(
       (option) => option.min === minPrice && option.max === maxPrice,
@@ -41,6 +58,24 @@ export function PropertySearch() {
 
     setMinPrice(selected.min);
     setMaxPrice(selected.max);
+  }
+
+  function handleSearch() {
+    const params = {
+      page: 1,
+      limit: 20,
+      listingType,
+      ...(locationId && { locationId }),
+      ...(propertyTypeId && { propertyTypeId }),
+      ...(minPrice !== "" && { minPrice: Number(minPrice) }),
+      ...(maxPrice !== "" && { maxPrice: Number(maxPrice) }),
+      ...(bedrooms !== "" && { bedrooms: Number(bedrooms) }),
+    };
+
+    navigate({
+      to: "/search",
+      search: params,
+    });
   }
 
   return (
@@ -200,14 +235,34 @@ export function PropertySearch() {
             </span>
             <button
               type="button"
-              disabled={!locationId}
+              onClick={handleSearch}
+              disabled={isFetching}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-mint px-5 py-3 text-sm font-extrabold text-brand-primary transition-colors hover:bg-[#00c99a] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Search size={18} />
-              Search
+              {isFetching ? "Searching..." : "Search"}
             </button>
           </div>
         </div>
+        {searchParams && (
+          <div className="mt-4 text-sm">
+            {isFetching && (
+              <p className="text-gray-500">Finding properties...</p>
+            )}
+
+            {isSearchError && (
+              <p className="text-red-500">
+                Unable to retrieve properties. Please try again.
+              </p>
+            )}
+
+            {searchResults && !isFetching && (
+              <p className="font-medium text-brand-primary">
+                {searchResults.pagination.total} properties found.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
