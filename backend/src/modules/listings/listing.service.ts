@@ -87,6 +87,7 @@ type GetActiveListingsFilters = {
   listingType?: ListingType;
   locationId?: string;
   propertyTypeId?: string;
+  amenityIds?: string[];
   minPrice?: number;
   maxPrice?: number;
   bedrooms?: number;
@@ -125,6 +126,7 @@ async function getLocationHierarchyIds(locationId: string) {
   ];
 }
 
+
 export async function getActiveListings(filters: GetActiveListingsFilters) {
   const {
     page,
@@ -132,6 +134,7 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
     listingType,
     locationId,
     propertyTypeId,
+    amenityIds,
     minPrice,
     maxPrice,
     bedrooms,
@@ -140,6 +143,26 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
   } = filters;
 
   const skip = (page - 1) * limit;
+
+  // Validate selected amenities before applying search filters.
+  if (amenityIds?.length) {
+    const validAmenities = await prisma.amenity.count({
+      where: {
+        id: {
+          in: amenityIds,
+        },
+        deletedAt: null,
+        isSearchable: true,
+      },
+    });
+
+    if (validAmenities !== amenityIds.length) {
+      throw new AppError(
+        "One or more selected amenities are invalid or unavailable for search",
+        400,
+      );
+    }
+  }
 
   const locationIds = locationId
     ? await getLocationHierarchyIds(locationId)
@@ -168,6 +191,22 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
 
     ...(isFurnished !== undefined && {
       isFurnished,
+    }),
+
+    ...(amenityIds?.length && {
+      amenity: {
+        some: {
+          amenityId: {
+            in: amenityIds,
+          },
+          amenity: {
+            is: {
+              deletedAt: null,
+              isSearchable: true,
+            },
+          },
+        },
+      },
     }),
   };
 
@@ -242,6 +281,7 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
     },
   };
 }
+
 
 export async function getActiveListingById(listingId: string) {
   const listing = await prisma.listing.findFirst({

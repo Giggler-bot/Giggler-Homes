@@ -37,6 +37,7 @@ export async function getActiveListingsController(
     listingType?: ListingType;
     locationId?: string;
     propertyTypeId?: string;
+    amenityIds?: string[];
     minPrice?: number;
     maxPrice?: number;
     bedrooms?: number;

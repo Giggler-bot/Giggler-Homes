@@ -8,24 +8,26 @@ const rentalListingTypes = ["RENT", "SHORT_STAY", "LEASE"] as const;
 
 export const createListingSchema = z
   .object({
-    body: z.object({
-      propertyId: z.uuid(),
-      listingType: z.enum(listingTypes),
-      price: z.number().positive(),
-      currency: z
-        .string()
-        .length(3)
-        .transform((value) => value.toUpperCase())
-        .default("GHS"),
-      rentPeriod: z.enum(rentPeriods).optional(),
-      negotiable: z.boolean().default(false),
-      expiresAt: z.coerce
-        .date()
-        .refine((date) => date > new Date(), {
-          message: "Expiry date must be in the future.",
-        })
-        .optional(),
-    }).strict(),
+    body: z
+      .object({
+        propertyId: z.uuid(),
+        listingType: z.enum(listingTypes),
+        price: z.number().positive(),
+        currency: z
+          .string()
+          .length(3)
+          .transform((value) => value.toUpperCase())
+          .default("GHS"),
+        rentPeriod: z.enum(rentPeriods).optional(),
+        negotiable: z.boolean().default(false),
+        expiresAt: z.coerce
+          .date()
+          .refine((date) => date > new Date(), {
+            message: "Expiry date must be in the future.",
+          })
+          .optional(),
+      })
+      .strict(),
   })
   .superRefine((data, ctx) => {
     const { listingType, rentPeriod } = data.body;
@@ -81,6 +83,13 @@ const listingQuerySchema = z
     listingType: z.enum(listingQueryTypes).optional(),
     locationId: z.uuid().optional(),
     propertyTypeId: z.uuid().optional(),
+    amenityIds: z
+      .string()
+      .transform((value) =>
+        [...new Set(value.split(",").map((id) => id.trim()))],
+      )
+      .pipe(z.array(z.uuid()).min(1).max(20))
+      .optional(),
     minPrice: z.coerce.number().nonnegative().optional(),
     maxPrice: z.coerce.number().nonnegative().optional(),
     bedrooms: z.coerce.number().int().nonnegative().optional(),
@@ -103,7 +112,7 @@ const listingQuerySchema = z
       });
     }
   });
-  
+
 export const getListingsQuerySchema = z.object({
   query: listingQuerySchema,
 });
