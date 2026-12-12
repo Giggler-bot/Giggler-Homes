@@ -206,6 +206,21 @@ export async function getActiveListings(filters: GetActiveListingsFilters) {
                 category: true,
               },
             },
+            medias: {
+              where: {
+                deletedAt: null,
+              },
+              select: {
+                id: true,
+                url: true,
+                type: true,
+                title: true,
+                altText: true,
+                sortOrder: true,
+                isPrimary: true,
+              },
+              orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }],
+            },
           },
         },
       },
