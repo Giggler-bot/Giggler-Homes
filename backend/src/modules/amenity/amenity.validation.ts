@@ -15,6 +15,7 @@ export const createAmenitySchema = z.object({
     name: z.string().trim().min(1).max(100),
     icon: z.string().trim().min(1).max(100).optional(),
     category: z.enum(amenityCategories).optional(),
+    isSearchable: z.boolean().default(false),
   }).strict(),
 }).strict();
 
@@ -27,6 +28,7 @@ export const updateAmenitySchema = z.object({
     name: z.string().trim().min(1).max(100).optional(),
     icon: z.string().trim().min(1).max(100).optional(),
     category: z.enum(amenityCategories).optional(),
+    isSearchable: z.boolean().optional(),
   })
     .strict()
     .refine(
@@ -46,5 +48,9 @@ export const amenityIdSchema = z.object({
 export const listAmenitiesSchema = z.object({
   query: z.object({
     category: z.enum(amenityCategories).optional(),
+    isSearchable: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
   }).strict(),
 }).strict();

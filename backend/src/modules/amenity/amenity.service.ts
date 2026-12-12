@@ -13,6 +13,7 @@ export async function createAmenity(data: {
     | "OUTDOOR"
     | "PARKING"
     | "CONNECTIVITY";
+  isSearchable?: boolean;
 }) {
   const existingAmenity = await prisma.amenity.findFirst({
     where: {
@@ -28,11 +29,12 @@ export async function createAmenity(data: {
   }
 
   try {
-    return prisma.amenity.create({
+    return await prisma.amenity.create({
       data: {
         name: data.name,
         icon: data.icon,
         category: data.category,
+        isSearchable: data.isSearchable,
       },
     });
   } catch (error) {
@@ -55,11 +57,13 @@ export async function getAmenities(
     | "OUTDOOR"
     | "PARKING"
     | "CONNECTIVITY",
+  isSearchable?: boolean,
 ) {
   return prisma.amenity.findMany({
     where: {
       deletedAt: null,
       ...(category ? { category } : {}),
+      ...(isSearchable !== undefined ? { isSearchable } : {}),
     },
     orderBy: {
       name: "asc",
@@ -94,6 +98,7 @@ export async function updateAmenity(
       | "OUTDOOR"
       | "PARKING"
       | "CONNECTIVITY";
+    isSearchable?: boolean;
   },
 ) {
   const amenity = await prisma.amenity.findFirst({

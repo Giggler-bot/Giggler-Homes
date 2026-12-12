@@ -429,6 +429,7 @@ model Amenity {
   name       String
   icon       String?
   category   AmenityCategory?
+  isSearchable Boolean           @default(false)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   deletedAt  DateTime?

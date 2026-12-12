@@ -32,8 +32,10 @@ export async function getAmenitiesController(
   next: NextFunction,
 ) {
   try {
-    const amentities = await getAmenities(
-      req.query.category as
+    const { category, isSearchable } = req.query;
+
+    const amenities = await getAmenities(
+      category as
         | "SECURITY"
         | "UTILITIES"
         | "COMFORT"
@@ -41,11 +43,12 @@ export async function getAmenitiesController(
         | "PARKING"
         | "CONNECTIVITY"
         | undefined,
+      isSearchable as boolean | undefined,
     );
 
     res.status(200).json({
       success: true,
-      data: amentities,
+      data: amenities,
     });
   } catch (error) {
     next(error);
