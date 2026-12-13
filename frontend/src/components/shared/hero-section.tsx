@@ -3,7 +3,7 @@ import { ArrowRight, CheckCircle2 } from 'lucide-react'
 
 export function HeroSection() {
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-surface to-white pb-20 pt-10 sm:pt-14 lg:pb-28 lg:pt-16">
+    <section className="relative overflow-hidden bg-linear-to-b from-surface to-white pb-20 pt-10 sm:pt-14 lg:pb-28 lg:pt-16">
       <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10 lg:px-8">
         {/* Hero content */}
         <div className="z-10 space-y-7 lg:col-span-6">
@@ -14,7 +14,7 @@ export function HeroSection() {
 
           <h1 className="text-4xl font-extrabold leading-[1.12] tracking-tight text-brand-primary sm:text-5xl lg:text-6xl">
             Find a place that feels{' '}
-            <span className="bg-gradient-to-r from-brand-primary via-brand-secondary to-[#3D14B3] bg-clip-text text-transparent">
+            <span className="bg-linear-to-r from-brand-primary via-brand-secondary to-[#3D14B3] bg-clip-text text-transparent">
               like yours.
             </span>
           </h1>
@@ -55,10 +55,10 @@ export function HeroSection() {
             <img
               src="https://lh3.googleusercontent.com/aida-public/AB6AXuC5jPp4GCo8CwjPmh3sB3i9pjHkPbx8dpPnkH6lFdEhqXuCGadwdE-13v6lkUguGNroR4PrlyBCVlxiUud_PPaijmX8VgFr2D8nuSND9LKlTzqW1rT38tDjsBYAzNlIwblohpL1l2M5HnAz0tfw9sDro6CONKCuVKMy6snML8k4fdbcmvMeNDGv0ACkkZmC37M_F2iQ7ZgeE6w5CSPjSHwKpPDXPB2VsvBoNJC-5a_Y"
               alt="Modern architectural residence"
-              className="h-[360px] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 sm:h-[460px] lg:h-[520px]"
+              className="h-90 w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 sm:h-115 lg:h-130"
             />
 
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-brand-primary/80 via-transparent to-black/20" />
+            <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-brand-primary/80 via-transparent to-black/20" />
 
             <div className="absolute left-5 top-5 flex items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 shadow-md backdrop-blur-md">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500" />
