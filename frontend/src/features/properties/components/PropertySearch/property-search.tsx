@@ -1,13 +1,10 @@
+
 import { useState } from "react";
 import { Search, Home, KeyRound } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 
 import { LocationSelector } from "./location-selector";
 import { usePropertyTypes } from "../../hooks/use-property-types";
-
-import { useListings } from "../../hooks/use-listings";
-import type { GetListingsParams } from "../../api/listings.api";
-
-import { useNavigate } from "@tanstack/react-router";
 
 type ListingType = "SALE" | "RENT";
 
@@ -30,21 +27,15 @@ export function PropertySearch() {
   const [maxPrice, setMaxPrice] = useState("");
   const [bedrooms, setBedrooms] = useState("");
 
-  const { data: propertyTypes, isPending, isError } = usePropertyTypes();
+  const {
+    data: propertyTypes,
+    isPending,
+    isError,
+  } = usePropertyTypes();
 
   const categories = [
     ...new Set(propertyTypes?.map((type) => type.category.name) ?? []),
   ];
-
-  const [searchParams, setSearchParams] = useState<GetListingsParams | null>(
-    null,
-  );
-
-  const {
-    data: searchResults,
-    isFetching,
-    isError: isSearchError,
-  } = useListings(searchParams ?? {}, Boolean(searchParams));
 
   const selectedBudget =
     budgetOptions.find(
@@ -52,7 +43,9 @@ export function PropertySearch() {
     )?.label ?? "Any Budget";
 
   function handleBudgetChange(value: string) {
-    const selected = budgetOptions.find((option) => option.label === value);
+    const selected = budgetOptions.find(
+      (option) => option.label === value,
+    );
 
     if (!selected) return;
 
@@ -92,8 +85,8 @@ export function PropertySearch() {
           </p>
         </div>
 
+        {/* Listing Type */}
         <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:gap-5">
-          {/* Buy / Rent Tabs */}
           <div className="grid grid-cols-2 rounded-xl bg-gray-100 p-1 sm:flex sm:w-auto sm:gap-2 sm:bg-transparent sm:p-0">
             <button
               type="button"
@@ -226,43 +219,23 @@ export function PropertySearch() {
 
           {/* Search Button */}
           <div className="flex flex-col gap-2 lg:col-span-2">
-            {/* Invisible spacer, same height as the other columns' labels */}
             <span
               aria-hidden="true"
               className="hidden text-xs font-bold uppercase tracking-wide lg:block"
             >
               &nbsp;
             </span>
+
             <button
               type="button"
               onClick={handleSearch}
-              disabled={isFetching}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-mint px-5 py-3 text-sm font-extrabold text-brand-primary transition-colors hover:bg-[#00c99a] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-mint px-5 py-3 text-sm font-extrabold text-brand-primary transition-colors hover:bg-[#00c99a]"
             >
               <Search size={18} />
-              {isFetching ? "Searching..." : "Search"}
+              Search
             </button>
           </div>
         </div>
-        {searchParams && (
-          <div className="mt-4 text-sm">
-            {isFetching && (
-              <p className="text-gray-500">Finding properties...</p>
-            )}
-
-            {isSearchError && (
-              <p className="text-red-500">
-                Unable to retrieve properties. Please try again.
-              </p>
-            )}
-
-            {searchResults && !isFetching && (
-              <p className="font-medium text-brand-primary">
-                {searchResults.pagination.total} properties found.
-              </p>
-            )}
-          </div>
-        )}
       </div>
     </section>
   );

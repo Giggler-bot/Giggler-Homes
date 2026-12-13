@@ -3,24 +3,29 @@ import { z } from "zod";
 
 import { useListings } from "../features/properties/hooks/use-listings";
 
-const searchSchema = z.object({
-  listingType: z.enum(["RENT", "SALE", "SHORT_STAY", "LEASE"]).optional(),
-  locationId: z.string().uuid().optional(),
-  propertyTypeId: z.string().uuid().optional(),
-  minPrice: z.coerce.number().nonnegative().optional(),
-  maxPrice: z.coerce.number().nonnegative().optional(),
-  bedrooms: z.coerce.number().int().nonnegative().optional(),
-  page: z.coerce.number().int().min(1).catch(1),
-  limit: z.coerce.number().int().min(1).max(100).catch(20),
-}).refine(
-  (params) =>
-    params.minPrice === undefined ||
-    params.maxPrice === undefined ||
-    params.minPrice <= params.maxPrice,
-  {
-    message: "Minimum price cannot exceed maximum price",
-  },
-);
+const searchSchema = z
+  .object({
+    listingType: z
+      .enum(["RENT", "SALE", "SHORT_STAY", "LEASE"])
+      .optional(),
+    locationId: z.string().uuid().optional(),
+    propertyTypeId: z.string().uuid().optional(),
+    amenityIds: z.array(z.string().uuid()).max(20).optional(),
+    minPrice: z.coerce.number().nonnegative().optional(),
+    maxPrice: z.coerce.number().nonnegative().optional(),
+    bedrooms: z.coerce.number().int().nonnegative().optional(),
+    page: z.coerce.number().int().min(1).catch(1),
+    limit: z.coerce.number().int().min(1).max(100).catch(20),
+  })
+  .refine(
+    (params) =>
+      params.minPrice === undefined ||
+      params.maxPrice === undefined ||
+      params.minPrice <= params.maxPrice,
+    {
+      message: "Minimum price cannot exceed maximum price",
+    },
+  );
 
 function SearchPage() {
   const search = Route.useSearch();

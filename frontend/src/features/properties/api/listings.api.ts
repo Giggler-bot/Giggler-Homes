@@ -1,3 +1,4 @@
+
 import { api } from "../../../lib/api";
 
 export type ListingType = "RENT" | "SALE" | "SHORT_STAY" | "LEASE";
@@ -24,6 +25,7 @@ export interface GetListingsParams {
   listingType?: ListingType;
   locationId?: string;
   propertyTypeId?: string;
+  amenityIds?: string[];
   minPrice?: number;
   maxPrice?: number;
   bedrooms?: number;
@@ -140,9 +142,18 @@ interface ApiResponse<T> {
 export async function getListings(
   params: GetListingsParams = {},
 ): Promise<GetListingsResponse> {
+  const { amenityIds, ...queryParams } = params;
+
   const response = await api.get<ApiResponse<GetListingsResponse>>(
     "/listings",
-    { params },
+    {
+      params: {
+        ...queryParams,
+        ...(amenityIds?.length
+          ? { amenityIds: amenityIds.join(",") }
+          : {}),
+      },
+    },
   );
 
   return response.data.data;
