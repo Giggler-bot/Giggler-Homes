@@ -14,9 +14,9 @@ export function FeaturedProperties() {
   >();
 
   const popularLocations = [
-    { label: "Accra", region: "GREATER_ACCRA" },
-    { label: "Kumasi", region: "ASHANTI" },
-    { label: "Tamale", region: "NORTHERN" },
+    { label: "Greater Accra", region: "GREATER_ACCRA" },
+    { label: "Ashanti", region: "ASHANTI" },
+    { label: "Volta", region: "VOLTA" },
     { label: "Takoradi", region: "WESTERN" },
   ] as const;
 
@@ -28,9 +28,9 @@ export function FeaturedProperties() {
   } = useRegions();
 
   // Retrieve listings based on the selected region
-  const { data, isPending, isError, refetch } = useListings({
+  const { data, isPending, isError, isPlaceholderData, refetch } = useListings({
     page: 1,
-    limit: 4,
+    limit: 8,
     ...(selectedLocationId ? { locationId: selectedLocationId } : {}),
   });
 
@@ -124,7 +124,7 @@ export function FeaturedProperties() {
         {/* Loading State */}
         {isPending && (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => (
+            {Array.from({ length: 8 }).map((_, index) => (
               <div
                 key={index}
                 className="animate-pulse overflow-hidden rounded-2xl border border-gray-100 bg-white"
@@ -165,7 +165,11 @@ export function FeaturedProperties() {
 
         {/* Property Listings */}
         {data && data.listings.length > 0 && (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            className={`grid grid-cols-1 gap-5 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-4 ${
+              isPlaceholderData ? "opacity-60" : "opacity-100"
+            }`}
+          >
             {data.listings.map((listing) => (
               <PropertyCard key={listing.id} listing={listing} />
             ))}
