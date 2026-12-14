@@ -1,14 +1,12 @@
 
 export interface AuthUser {
-    id: string,
-    email: string,
-    password: string,
-    role: string,
-    firstName?: string,
-    lastName?: string,
-    phone?: string,
+  id: string;
+  email: string;
+  role: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
 }
-
 export interface ApiResponse<T> {
     success: boolean
     message: string

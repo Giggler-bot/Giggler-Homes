@@ -9,6 +9,8 @@ const navigation = [
   { label: "Rent", href: "#properties" },
   { label: "Explore Locations", href: "#locations" },
   { label: "List Property", href: "#list-property" },
+  {label: "Agencies", href: "#agencies"},
+  {label: "Agents", href: "#agents"},
 ];
 
 export function SiteHeader() {
