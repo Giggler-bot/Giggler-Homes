@@ -3,6 +3,7 @@ import { SiteHeader } from '../components/layout/site-header'
 import { HeroSection } from '../components/shared/hero-section'
 import { PropertySearch } from "../features/properties/components/PropertySearch/property-search";
 import { FeaturedProperties } from "../components/FeaturedProperties/featured-properties";
+import { HowItWorks } from "../components/layout/how-it-works";
 
 
 function HomePage() {
@@ -13,6 +14,7 @@ function HomePage() {
       <HeroSection />
       <PropertySearch />
       <FeaturedProperties />
+      <HowItWorks />
     </main>
    </>
   )
