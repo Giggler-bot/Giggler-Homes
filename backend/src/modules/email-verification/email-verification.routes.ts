@@ -4,6 +4,11 @@ import { authenticate } from "../../middleware/authenticate.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 
 import {
+  resendEmailRateLimiter,
+  verifyEmailRateLimiter,
+} from "../../middleware/emailVerificationRateLimiter.js";
+
+import {
   sendEmailVerificationCodeController,
   verifyEmailAddressController,
 } from "./email-verification.controller.js";
@@ -16,11 +21,13 @@ emailVerificationRouter.use(authenticate);
 
 emailVerificationRouter.post(
   "/resend",
+  resendEmailRateLimiter,
   sendEmailVerificationCodeController,
 );
 
 emailVerificationRouter.post(
   "/verify",
+  verifyEmailRateLimiter,
   validateRequest(verifyEmailSchema),
   verifyEmailAddressController,
 );

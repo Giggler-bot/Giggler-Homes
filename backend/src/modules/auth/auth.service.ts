@@ -7,6 +7,15 @@ import { prisma } from "../../lib/prisma.js";
 
 import type { RegisterInput, LoginInput } from "./auth.validation.js";
 
+import { sendEmailVerificationCode } from "../email-verification/email-verification.service.js";
+import { EmailDeliveryError } from "../../services/email.service.js";
+
+type LoginMetadata = {
+  clientType: "WEB" | "MOBILE";
+  userAgent: string | null;
+  ipAddress: string | null;
+};
+
 export async function registerUser(input: RegisterInput) {
   const existingUser = await prisma.user.findFirst({
     where: {
@@ -46,14 +55,25 @@ export async function registerUser(input: RegisterInput) {
     },
   });
 
-  return user;
-}
+  let verificationEmailSent = true;
 
-type LoginMetadata = {
-  clientType: "WEB" | "MOBILE";
-  userAgent: string | null;
-  ipAddress: string | null;
-};
+  try {
+    await sendEmailVerificationCode(user.id);
+  } catch (error) {
+    if (error instanceof EmailDeliveryError) {
+      console.error("[EMAIL VERIFICATION DELIVERY FAILED]", error.message);
+
+      verificationEmailSent = false;
+    } else {
+      throw error;
+    }
+  }
+
+  return {
+    ...user,
+    verificationEmailSent,
+  };
+}
 
 export async function loginUser(input: LoginInput, metadata: LoginMetadata) {
   const user = await prisma.user.findUnique({

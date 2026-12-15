@@ -7,7 +7,7 @@ import {
   refreshTokenSchema,
 } from "./auth.validation.js";
 
-import { registerUser, loginUser, getCurrentUser } from "./auth.services.js";
+import { registerUser, loginUser, getCurrentUser } from "./auth.service.js";
 
 import {
   refreshSession,
@@ -49,10 +49,18 @@ export async function registerController(
     const input = registerSchema.parse(req.body);
     const user = await registerUser(input);
 
+    const {
+      verificationEmailSent,
+      ...userData
+    } = user;
+
     res.status(201).json({
       success: true,
       message: "User registered successfully",
-      data: { user },
+      data: {
+        user: userData,
+        verificationEmailSent,
+      },
     });
   } catch (error) {
     next(error);

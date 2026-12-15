@@ -14,6 +14,13 @@ type SendVerificationCodeEmailParams = {
   code: string;
 };
 
+export class EmailDeliveryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EmailDeliveryError";
+  }
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -42,7 +49,7 @@ export async function sendEmail({
   });
 
   if (error) {
-    throw new Error(`Email delivery failed: ${error.message}`);
+    throw new EmailDeliveryError(`Email delivery failed: ${error.message}`);
   }
 }
 
