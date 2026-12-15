@@ -15,6 +15,8 @@ import {
   deletePropertyController,
   getRecentlyDeletedPropertiesController,
   restorePropertyController,
+  addPropertyOwnerController,
+  getPropertyOwnersController
 } from "./property.controller.js";
 
 import { validateRequest } from "../../middleware/validateRequest.js";
@@ -28,6 +30,8 @@ import {
   deletePropertySchema,
   getRecentlyDeletedPropertiesSchema,
   restorePropertySchema,
+  addPropertyOwnerSchema,
+  getPropertyOwnersSchema,
 } from "./property.validation.js";
 
 import {
@@ -144,6 +148,24 @@ propertyRouter.post(
   validateRequest(restorePropertySchema),
   authorizePropertyOwner({ allowDeleted: true }),
   restorePropertyController,
+);
+
+propertyRouter.post(
+  "/:propertyId/owners",
+  authenticate,
+  authorizeRoles("OWNER", "AGENCY", "HOTEL", "ADMIN"),
+  validateRequest(addPropertyOwnerSchema),
+  authorizePropertyOwner(),
+  addPropertyOwnerController,
+);
+
+propertyRouter.get(
+  "/:propertyId/owners",
+  authenticate,
+  authorizeRoles("OWNER", "AGENCY", "HOTEL", "ADMIN"),
+  validateRequest(getPropertyOwnersSchema),
+  authorizePropertyOwner(),
+  getPropertyOwnersController,
 );
 
 export default propertyRouter;

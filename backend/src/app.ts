@@ -25,6 +25,7 @@ import inquiryRouter from "./modules/inquiries/inquiry.routes.js";
 import verificationRouter from "./modules/verification/verification.routes.js";
 import reportRouter from "./modules/reports/report.routes.js";
 import adminReportRouter from "./modules/reports/report.admin.routes.js";
+import emailVerificationRouter from "./modules/email-verification/email-verification.routes.js";
 
 const app = express();
 
@@ -117,6 +118,8 @@ app.use("/api/v1/verifications", verificationRouter);
 app.use("/api/v1/reports", reportRouter);
 
 app.use("/api/v1/admin/reports", adminReportRouter);
+
+app.use("/api/v1/emails", emailVerificationRouter);
 
 // -----------------------------------------------------------------------------
 // 404 and global error handling

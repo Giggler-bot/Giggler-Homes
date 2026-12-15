@@ -35,6 +35,11 @@ type UpdatePropertyInput = {
 };
 
 
+type AddPropertyOwnerInput = {
+  name: string;
+  email?: string;
+};
+
 export async function getPropertyTypes() {
   return prisma.propertyType.findMany({
     select: {
@@ -505,5 +510,106 @@ export async function restoreProperty(propertyId: string) {
         id: propertyId,
       },
     });
+  });
+}
+
+
+export async function addPropertyOwner(
+  propertyId: string,
+  data: AddPropertyOwnerInput,
+) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const property = await tx.property.findUnique({
+        where: { id: propertyId },
+        select: {
+          id: true,
+          deletedAt: true,
+        },
+      });
+
+      if (!property) {
+        throw new AppError("Property not found", 404);
+      }
+
+      if (property.deletedAt) {
+        throw new AppError("This property has been deleted", 400);
+      }
+
+      const propertyOwner = await tx.propertyOwner.create({
+        data: {
+          name: data.name,
+          email: data.email,
+        },
+      });
+
+      return tx.propertyOwnership.create({
+        data: {
+          propertyId,
+          propertyOwnerId: propertyOwner.id,
+        },
+        include: {
+          propertyOwner: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              userId: true,
+            },
+          },
+        },
+      });
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new AppError(
+        "This owner is already associated with the property",
+        409,
+      );
+    }
+
+    throw error;
+  }
+}
+
+export async function getPropertyOwners(propertyId: string) {
+  const property = await prisma.property.findUnique({
+    where: { id: propertyId },
+    select: {
+      id: true,
+      deletedAt: true,
+    },
+  });
+
+  if (!property) {
+    throw new AppError("Property not found", 404);
+  }
+
+  if (property.deletedAt) {
+    throw new AppError("This property has been deleted", 404);
+  }
+
+  return prisma.propertyOwnership.findMany({
+    where: {
+      propertyId,
+    },
+    select: {
+      id: true,
+      createdAt: true,
+      propertyOwner: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          userId: true,
+        },
+      },
+    },
+    orderBy: {
+      createdAt: "asc",
+    },
   });
 }

@@ -64,6 +64,38 @@ export const updatePropertySchema = z
   })
   .strict();
 
+  export const addPropertyOwnerSchema = z
+  .object({
+    params: z
+      .object({
+        propertyId: z.uuid("Invalid property ID"),
+      })
+      .strict(),
+
+    body: z
+      .object({
+        name: z.string().trim().min(2).max(150),
+        email: z.email().trim().toLowerCase().optional(),
+      })
+      .strict(),
+
+    query: z.object({}).strict(),
+  })
+  .strict();
+
+export const getPropertyOwnersSchema = z
+  .object({
+    params: z
+      .object({
+        propertyId: z.uuid("Invalid property ID"),
+      })
+      .strict(),
+
+    body: z.object({}).strict(),
+    query: z.object({}).strict(),
+  })
+  .strict();
+
 export const updatePropertyAvailabilitySchema = z
   .object({
     params: z

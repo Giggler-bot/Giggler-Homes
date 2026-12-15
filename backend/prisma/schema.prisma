@@ -23,6 +23,14 @@ enum UserStatus {
   BANNED
 }
 
+enum PropertyOwnershipInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REVOKED
+}
+
 enum GhanaRegion {
   GREATER_ACCRA
   ASHANTI
@@ -206,6 +214,14 @@ model User {
   userVerification     userVerification?
   businessVerification BusinessVerification?
 
+  emailVerificationCode EmailVerificationCode?
+
+  propertyOwnerProfile PropertyOwner?
+
+  sentPropertyOwnershipInvitations PropertyOwnershipInvitation[] @relation("PropertyOwnershipInvitationSender")
+
+  respondedToPropertyOwnershipInvitations PropertyOwnershipInvitation[] @relation("PropertyOwnershipInvitationResponder")
+
   submittedOwnershipVerifications OwnershipVerification[] @relation("OwnershipVerificationSubmitter")
   reviewedVerifications           userVerification[]      @relation("UserVerificationReviewer")
   reviewedOwnershipVerifications  OwnershipVerification[] @relation("OwnershipVerificationReviewer")
@@ -225,6 +241,22 @@ model User {
   @@index([role])
   @@index([status])
   @@index([deletedAt])
+}
+
+model EmailVerificationCode {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  codeHash   String
+  attempts   Int      @default(0)
+  expiresAt  DateTime
+  lastSentAt DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }
 
 model AuthSession {
@@ -294,6 +326,10 @@ model Property {
   amenity               PropertyAmenity[]
   ownershipVerification OwnershipVerification?
 
+  ownerships PropertyOwnership[]
+
+  ownershipInvitations PropertyOwnershipInvitation[]
+
   @@index([ownerId])
   @@index([locationId])
   @@index([propertyTypeId])
@@ -303,23 +339,82 @@ model Property {
   @@index([permanentDeletionAt])
 }
 
+model PropertyOwner {
+  id        String   @id @default(uuid())
+  userId    String?  @unique
+  name      String
+  email     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user       User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ownerships PropertyOwnership[]
+
+  @@index([email])
+}
+
+model PropertyOwnership {
+  id              String   @id @default(uuid())
+  propertyId      String
+  propertyOwnerId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  property      Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  propertyOwner PropertyOwner @relation(fields: [propertyOwnerId], references: [id], onDelete: Restrict)
+
+  @@unique([propertyId, propertyOwnerId])
+  @@index([propertyOwnerId])
+}
+
+model PropertyOwnershipInvitation {
+  id           String  @id @default(uuid())
+  propertyId   String
+  invitedById  String
+  acceptedById String?
+
+  invitedEmail String
+  invitedName  String?
+
+  tokenHash String @unique
+
+  status      PropertyOwnershipInvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  respondedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  invitedBy User @relation("PropertyOwnershipInvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  acceptedBy User? @relation("PropertyOwnershipInvitationResponder", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([propertyId, status])
+  @@index([invitedEmail, status])
+  @@index([expiresAt, status])
+  @@index([invitedById])
+  @@index([acceptedById])
+}
+
 model Location {
-  id         String        @id @default(uuid())
-  region     GhanaRegion
-  level      LocationLevel @default(REGION)
-  district   String?
-  area       String?
-  landmark   String?
-  slug       String        @unique
+  id       String        @id @default(uuid())
+  region   GhanaRegion
+  level    LocationLevel @default(REGION)
+  district String?
+  area     String?
+  landmark String?
+  slug     String        @unique
 
-  parentId   String?
-  parent     Location?     @relation("LocationHierarchy", fields: [parentId], references: [id])
-  children   Location[]    @relation("LocationHierarchy")
+  parentId String?
+  parent   Location?  @relation("LocationHierarchy", fields: [parentId], references: [id])
+  children Location[] @relation("LocationHierarchy")
 
-  latitude   Float?
-  longitude  Float?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  latitude  Float?
+  longitude Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   properties Property[]
 
@@ -425,15 +520,15 @@ model MediaAssetCleanup {
 }
 
 model Amenity {
-  id         String            @id @default(uuid())
-  name       String
-  icon       String?
-  category   AmenityCategory?
+  id           String            @id @default(uuid())
+  name         String
+  icon         String?
+  category     AmenityCategory?
   isSearchable Boolean           @default(false)
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @updatedAt
-  deletedAt  DateTime?
-  properties PropertyAmenity[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  deletedAt    DateTime?
+  properties   PropertyAmenity[]
 
   @@index([category])
   @@index([deletedAt])

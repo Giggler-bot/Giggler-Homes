@@ -10,6 +10,8 @@ import {
   softDeleteProperty,
   getRecentlyDeletedProperties,
   restoreProperty,
+  addPropertyOwner,
+  getPropertyOwners,
 } from "./property.service.js";
 
 export async function getPropertyTypesController(
@@ -181,5 +183,34 @@ export async function restorePropertyController(
     data: {
       property,
     },
+  });
+}
+
+export async function addPropertyOwnerController(
+  req: Request<{ propertyId: string }>,
+  res: Response,
+) {
+  const ownership = await addPropertyOwner(
+    req.params.propertyId,
+    req.body,
+  );
+
+  res.status(201).json({
+    success: true,
+    message: "Property owner added successfully",
+    data: ownership,
+  });
+}
+
+export async function getPropertyOwnersController(
+  req: Request<{ propertyId: string }>,
+  res: Response,
+) {
+  const owners = await getPropertyOwners(req.params.propertyId);
+
+  res.status(200).json({
+    success: true,
+    message: "Property owners retrieved successfully",
+    data: owners,
   });
 }

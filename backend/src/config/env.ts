@@ -134,6 +134,15 @@ const bcryptSaltRounds = getIntEnv("BCRYPT_SALT_ROUNDS", 12, 10, 15);
 const frontendUrl = getUrlEnv("FRONTEND_URL", "http://localhost:5173");
 
 // -----------------------------------------------------------------------------
+// Email configuration
+// -----------------------------------------------------------------------------
+const resendApiKey = getSecretEnv("RESEND_API_KEY");
+
+const emailVerificationSecret = getSecretEnv("EMAIL_VERIFICATION_SECRET");
+
+const emailFrom = getRequiredEnv("EMAIL_FROM");
+
+// -----------------------------------------------------------------------------
 // Export validated environment configuration
 // -----------------------------------------------------------------------------
 
@@ -153,6 +162,10 @@ export const env = {
   authSessionTtlDays,
 
   bcryptSaltRounds,
+
+  resendApiKey,
+  emailVerificationSecret,
+  emailFrom,
 
   verificationEncryptionKey: decodedEncryptionKey,
 
