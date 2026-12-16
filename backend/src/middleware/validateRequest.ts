@@ -14,7 +14,7 @@ export function validateRequest<T extends z.ZodTypeAny>(
     const requestData: Record<string, unknown> = {};
 
     if ("body" in shape) {
-      requestData.body = req.body;
+      requestData.body = req.body ?? {};
     }
 
     if ("params" in shape) {
