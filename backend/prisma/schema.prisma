@@ -113,6 +113,8 @@ enum VerificationDocumentType {
   UTILITY_BILL
   LEASE_AGREEMENT
   BUSINESS_REGISTRATION
+  REAC_LICENCE
+  PROPERTY_AUTHORIZATION
 }
 
 enum VerificationStatus {
@@ -170,6 +172,7 @@ enum VerificationAuditKind {
   USER
   OWNERSHIP
   BUSINESS
+  LICENCE
 }
 
 enum VerificationAuditAction {
@@ -189,6 +192,55 @@ enum VerificationAuditReason {
 enum ClientType {
   WEB
   MOBILE
+}
+
+enum AgencyStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum AgencyMemberRole {
+  OWNER
+  ADMIN
+  AGENT
+}
+
+enum AgencyMemberStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum AgencyInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REVOKED
+}
+
+enum RepresentationStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+enum LicenceKind {
+  FIRM
+  BROKER
+  AGENT
+}
+
+enum LicenceStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  REVOKED
 }
 
 model User {
@@ -218,6 +270,19 @@ model User {
 
   propertyOwnerProfile PropertyOwner?
 
+  // Agency management
+  agencyMemberships AgencyMember[]
+
+  sentAgencyInvitations      AgencyInvitation[] @relation("AgencyInvitationSender")
+  respondedAgencyInvitations AgencyInvitation[] @relation("AgencyInvitationResponder")
+
+  requestedPropertyRepresentations PropertyRepresentation[] @relation("RepresentationRequester")
+  confirmedPropertyRepresentations PropertyRepresentation[] @relation("RepresentationConfirmer")
+  reviewedPropertyRepresentations  PropertyRepresentation[] @relation("RepresentationReviewer")
+
+  professionalLicences         ProfessionalLicence[] @relation("ProfessionalLicenceHolder")
+  reviewedProfessionalLicences ProfessionalLicence[] @relation("ProfessionalLicenceReviewer")
+
   sentPropertyOwnershipInvitations PropertyOwnershipInvitation[] @relation("PropertyOwnershipInvitationSender")
 
   respondedToPropertyOwnershipInvitations PropertyOwnershipInvitation[] @relation("PropertyOwnershipInvitationResponder")
@@ -241,6 +306,189 @@ model User {
   @@index([role])
   @@index([status])
   @@index([deletedAt])
+}
+
+model Agency {
+  id            String  @id @default(uuid())
+  name          String
+  slug          String  @unique
+  description   String?
+  logoUrl       String?
+  logoPublicId  String?
+  phone         String?
+  email         String?
+  locationId    String?
+  licenceNumber String?
+
+  status AgencyStatus @default(DRAFT)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  location Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+
+  members              AgencyMember[]
+  invitations          AgencyInvitation[]
+  representations      PropertyRepresentation[]
+  professionalLicences ProfessionalLicence[]
+  businessVerification BusinessVerification?
+
+  @@index([status])
+  @@index([locationId])
+  @@index([deletedAt])
+}
+
+model AgencyMember {
+  id        String             @id @default(uuid())
+  agencyId  String
+  userId    String
+  role      AgencyMemberRole
+  status    AgencyMemberStatus @default(ACTIVE)
+  jobTitle  String?
+  isPublic  Boolean            @default(false)
+  joinedAt  DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  assignedRepresentations PropertyRepresentation[] @relation("RepresentationAssignedMember")
+
+  @@unique([agencyId, userId])
+  @@unique([id, agencyId])
+  @@index([userId])
+  @@index([agencyId, status])
+  @@index([agencyId, role, status])
+}
+
+model AgencyInvitation {
+  id           String  @id @default(uuid())
+  agencyId     String
+  invitedById  String
+  acceptedById String?
+
+  invitedEmail String
+  invitedName  String?
+
+  role      AgencyMemberRole
+  tokenHash String           @unique
+
+  status      AgencyInvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  respondedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  invitedBy User @relation("AgencyInvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  acceptedBy User? @relation("AgencyInvitationResponder", fields: [acceptedById], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, status])
+  @@index([invitedEmail, status])
+  @@index([expiresAt, status])
+  @@index([invitedById])
+  @@index([acceptedById])
+}
+
+model ProfessionalLicence {
+  id            String      @id @default(uuid())
+  kind          LicenceKind
+  issuer        String      @default("REAC")
+  licenceNumber String
+
+  status    LicenceStatus @default(PENDING_VERIFICATION)
+  issuedAt  DateTime?
+  expiresAt DateTime?
+
+  agencyId String?
+  userId   String?
+
+  reviewedById    String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agency Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+  user   User?   @relation("ProfessionalLicenceHolder", fields: [userId], references: [id], onDelete: Restrict)
+
+  reviewer User? @relation("ProfessionalLicenceReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  documents     VerificationDocument[]
+  listingPauses ListingPause[]
+
+  @@unique([issuer, licenceNumber])
+  @@index([agencyId, status])
+  @@index([userId, status])
+  @@index([expiresAt, status])
+  @@index([reviewedById])
+}
+
+model PropertyRepresentation {
+  id         String @id @default(uuid())
+  propertyId String
+  agencyId   String
+
+  assignedMemberId String?
+
+  requestedById String
+  confirmedById String?
+  reviewedById  String?
+
+  status RepresentationStatus @default(PENDING)
+
+  startsAt  DateTime?
+  endsAt    DateTime?
+  expiresAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Restrict)
+
+  assignedMember AgencyMember? @relation("RepresentationAssignedMember", fields: [assignedMemberId], references: [id], onDelete: SetNull)
+
+  requestedBy User @relation("RepresentationRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+
+  confirmedBy User? @relation("RepresentationConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  reviewedBy User? @relation("RepresentationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  documents VerificationDocument[]
+
+  @@index([propertyId, status])
+  @@index([agencyId, status])
+  @@index([assignedMemberId])
+  @@index([requestedById])
+  @@index([expiresAt, status])
+}
+
+model ListingPause {
+  id              String  @id @default(cuid())
+  listingId       String?
+  sourceListingId String
+
+  sourceLicenceId String
+
+  previousStatus ListingStatus
+  reason         String
+
+  pausedAt  DateTime  @default(now())
+  resumedAt DateTime?
+
+  listing Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  sourceLicence ProfessionalLicence @relation(fields: [sourceLicenceId], references: [id], onDelete: Restrict)
+
+  @@index([listingId, resumedAt])
+  @@index([sourceLicenceId, resumedAt])
+  @@index([sourceListingId])
 }
 
 model EmailVerificationCode {
@@ -330,6 +578,8 @@ model Property {
 
   ownershipInvitations PropertyOwnershipInvitation[]
 
+  representations PropertyRepresentation[]
+
   @@index([ownerId])
   @@index([locationId])
   @@index([propertyTypeId])
@@ -417,6 +667,7 @@ model Location {
   updatedAt DateTime @updatedAt
 
   properties Property[]
+  agencies   Agency[]
 
   @@unique([region, district, area])
   @@index([region, district, area])
@@ -472,6 +723,7 @@ model Listing {
   inquires              Inquiry[]
   reports               Report[]
   accountDeletionPauses AccountDeletionListing[]
+  licencePauses         ListingPause[]
 
   @@index([propertyId])
   @@index([status, listingType])
@@ -663,6 +915,7 @@ model OwnershipVerification {
 model BusinessVerification {
   id                 String                 @id @default(cuid())
   ownerId            String                 @unique
+  agencyId           String?                @unique
   businessType       BusinessType
   businessName       String
   registrationNumber String
@@ -675,8 +928,9 @@ model BusinessVerification {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  owner    User  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  reviewer User? @relation("BusinessVerificationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  owner    User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  reviewer User?   @relation("BusinessVerificationReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  agency   Agency? @relation(fields: [agencyId], references: [id], onDelete: Restrict)
 }
 
 model VerificationDocument {
@@ -691,13 +945,22 @@ model VerificationDocument {
   ownershipVerificationId String?
   businessVerificationId  String?
 
+  professionalLicenceId    String?
+  propertyRepresentationId String?
+
   userVerification      userVerification?      @relation(fields: [userVerificationId], references: [id], onDelete: Cascade)
   ownershipVerification OwnershipVerification? @relation(fields: [ownershipVerificationId], references: [id], onDelete: Cascade)
   businessVerification  BusinessVerification?  @relation(fields: [businessVerificationId], references: [id], onDelete: Cascade)
 
+  professionalLicence ProfessionalLicence? @relation(fields: [professionalLicenceId], references: [id], onDelete: Cascade)
+
+  propertyRepresentation PropertyRepresentation? @relation(fields: [propertyRepresentationId], references: [id], onDelete: Cascade)
+
   @@index([userVerificationId])
   @@index([ownershipVerificationId])
   @@index([businessVerificationId])
+  @@index([professionalLicenceId])
+  @@index([propertyRepresentationId])
 }
 
 model VerificationDocumentCleanup {
