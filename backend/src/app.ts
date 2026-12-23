@@ -28,6 +28,7 @@ import adminReportRouter from "./modules/reports/report.admin.routes.js";
 import emailVerificationRouter from "./modules/email-verification/email-verification.routes.js";
 import ownershipRouter from "./modules/ownership/ownership.routes.js";
 import agencyRouter from "./modules/agency/agency.routes.js";
+import agencyInvitationRouter from "./modules/agency/agency-invitation.routes.js";
 
 const app = express();
 
@@ -126,6 +127,8 @@ app.use("/api/v1/emails", emailVerificationRouter);
 app.use("/api/v1/ownership-invitations", ownershipRouter);
 
 app.use("/api/v1/agencies", agencyRouter);
+
+app.use("/api/v1/agencies", agencyInvitationRouter);
 
 // -----------------------------------------------------------------------------
 // 404 and global error handling

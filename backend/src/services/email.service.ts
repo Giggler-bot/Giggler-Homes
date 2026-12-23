@@ -327,3 +327,90 @@ Giggler Homes
   });
 }
 
+
+type SendAgencyInvitationEmailParams = {
+  to: string;
+  invitedName: string | null;
+  inviterName: string;
+  inviterEmail: string;
+  agencyName: string;
+  role: "ADMIN" | "AGENT";
+  invitationUrl: string;
+  expiresAt: Date;
+};
+
+export async function sendAgencyInvitationEmail({
+  to,
+  invitedName,
+  inviterName,
+  inviterEmail,
+  agencyName,
+  role,
+  invitationUrl,
+  expiresAt,
+}: SendAgencyInvitationEmailParams): Promise<void> {
+  const safeName = escapeHtml(invitedName || "there");
+  const safeInviter = escapeHtml(inviterName);
+  const safeInviterEmail = escapeHtml(inviterEmail);
+  const safeAgency = escapeHtml(agencyName);
+  const safeRole = escapeHtml(role);
+  const safeUrl = escapeHtml(invitationUrl);
+
+  const expiry = expiresAt.toLocaleString("en-GH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Accra",
+  });
+
+  await sendEmail({
+    to,
+    subject: `You're invited to join ${agencyName} on Giggler Homes`,
+    text: `
+Hello ${invitedName || "there"},
+
+${inviterName} (${inviterEmail}) has invited you to join ${agencyName} as an ${role}.
+
+View your invitation:
+${invitationUrl}
+
+You must sign in using the email address this invitation was sent to, and your email must be verified.
+
+This invitation expires on ${expiry}.
+
+If you were not expecting this invitation, you can ignore this email.
+
+Giggler Homes
+    `.trim(),
+    html: `
+      <!DOCTYPE html>
+      <html lang="en">
+        <head>
+          <meta charset="UTF-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+          <title>Agency invitation</title>
+        </head>
+        <body style="margin:0;padding:32px 16px;background:#f5f6f8;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+          <div style="max-width:520px;margin:0 auto;padding:32px;background:#ffffff;border-radius:12px;">
+            <h2>Agency invitation</h2>
+            <p>Hello ${safeName},</p>
+            <p><strong>${safeInviter}</strong> (${safeInviterEmail}) has invited you to join:</p>
+            <div style="padding:20px;background:#f3f4f6;border-radius:8px;">
+              <h3>${safeAgency}</h3>
+              <p>Agency role: <strong>${safeRole}</strong></p>
+            </div>
+            <p>You must sign in using the invited email address and have a verified email before accepting.</p>
+            <div style="margin:28px 0;text-align:center;">
+              <a href="${safeUrl}" style="display:inline-block;padding:14px 28px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">
+                View invitation
+              </a>
+            </div>
+            <p style="font-size:13px;color:#6b7280;">This invitation expires on <strong>${escapeHtml(expiry)}</strong>.</p>
+            <p style="font-size:13px;color:#6b7280;">If you were not expecting this invitation, you can ignore this email.</p>
+            <hr style="border:0;border-top:1px solid #e5e7eb;margin:28px 0;" />
+            <p style="font-size:13px;color:#6b7280;">Giggler Homes</p>
+          </div>
+        </body>
+      </html>
+    `,
+  });
+}
