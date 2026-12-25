@@ -700,30 +700,3 @@ export async function revokeRepresentation(
 }
 
 
-export async function expireRepresentations() {
-  const now = new Date();
-
-  const [expiredRequests, expiredMandates] = await prisma.$transaction([
-    prisma.propertyRepresentation.updateMany({
-      where: {
-        status: "PENDING",
-        expiresAt: { lte: now },
-      },
-      data: { status: "EXPIRED" },
-    }),
-
-    prisma.propertyRepresentation.updateMany({
-      where: {
-        status: "ACTIVE",
-        endsAt: { lte: now },
-      },
-      data: { status: "EXPIRED" },
-    }),
-  ]);
-
-  return {
-    expiredRequests: expiredRequests.count,
-    expiredMandates: expiredMandates.count,
-  };
-}
-

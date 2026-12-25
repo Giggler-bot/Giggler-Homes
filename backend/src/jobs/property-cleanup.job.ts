@@ -1,4 +1,3 @@
-
 import cron from "node-cron";
 
 import { processPendingMediaCleanup } from "../modules/media/media-asset-cleanup.service.js";
@@ -7,6 +6,7 @@ import { runVerificationDocumentCleanupBatch } from "../workers/verification-doc
 import { runPropertyPurgeBatch } from "../workers/property-purge.worker.js";
 import { runHistoricalRecordRetentionBatch } from "../workers/historical-record-retention.worker.js";
 import { cleanupExpiredVerificationAuditLogs } from "../workers/verification-audit-retention.worker.js";
+import { runAgencyRepresentationExpiryBatch } from "../workers/agency-representation-expiry.worker.js";
 
 const scheduledTasks: ReturnType<typeof cron.schedule>[] = [];
 
@@ -93,10 +93,7 @@ export function startPropertyCleanupJobs(): void {
         const result = await runVerificationDocumentCleanupBatch();
 
         if (result.claimedCount > 0) {
-          console.log(
-            "[Verification Document Cleanup] Completed:",
-            result,
-          );
+          console.log("[Verification Document Cleanup] Completed:", result);
         }
       }),
     {
@@ -115,10 +112,7 @@ export function startPropertyCleanupJobs(): void {
           result.deletedInquiriesCount > 0 ||
           result.deletedReportsCount > 0
         ) {
-          console.log(
-            "[Historical Record Retention] Completed:",
-            result,
-          );
+          console.log("[Historical Record Retention] Completed:", result);
         }
       }),
     {
@@ -134,8 +128,25 @@ export function startPropertyCleanupJobs(): void {
         const result = await cleanupExpiredVerificationAuditLogs();
 
         if (result.deleted > 0) {
+          console.log("[Verification Audit Retention] Completed:", result);
+        }
+      }),
+    {
+      timezone: "UTC",
+    },
+  );
+
+
+  // 6. Expire overdue agency representation requests and mandates every minute.
+  const agencyRepresentationExpiryTask = cron.schedule(
+    "* * * * *",
+    () =>
+      void runTrackedJob("Agency Representation Expiry", async () => {
+        const result = await runAgencyRepresentationExpiryBatch();
+
+        if (result.claimedCount > 0) {
           console.log(
-            "[Verification Audit Retention] Completed:",
+            "[Agency Representation Expiry] Completed:",
             result,
           );
         }
@@ -145,12 +156,14 @@ export function startPropertyCleanupJobs(): void {
     },
   );
 
+
   scheduledTasks.push(
     propertyPurgeTask,
     mediaCleanupTask,
     verificationDocumentTask,
     historicalRetentionTask,
     verificationAuditTask,
+    agencyRepresentationExpiryTask,
   );
 
   console.log("[Jobs] All cleanup jobs scheduled successfully.");
@@ -158,9 +171,7 @@ export function startPropertyCleanupJobs(): void {
 
 export async function stopPropertyCleanupJobs(): Promise<void> {
   // Stop future scheduled executions.
-  await Promise.all(
-    scheduledTasks.map((task) => task.stop()),
-  );
+  await Promise.all(scheduledTasks.map((task) => task.stop()));
 
   scheduledTasks.length = 0;
 

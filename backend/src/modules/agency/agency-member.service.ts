@@ -70,7 +70,6 @@ export async function getAgencyMembers(agencyId: string, userId: string) {
   });
 }
 
-
 type UpdateAgencyMemberRoleInput = {
   role: "ADMIN" | "AGENT";
 };
@@ -100,7 +99,10 @@ export async function updateAgencyMemberRole(
     });
 
     if (!requester || requester.status !== "ACTIVE") {
-      throw new AppError("You do not have an active membership in this agency", 403);
+      throw new AppError(
+        "You do not have an active membership in this agency",
+        403,
+      );
     }
 
     if (requester.role !== "OWNER") {
@@ -126,11 +128,17 @@ export async function updateAgencyMemberRole(
     }
 
     if (targetMember.role === "OWNER") {
-      throw new AppError("Agency ownership cannot be changed through this endpoint", 403);
+      throw new AppError(
+        "Agency ownership cannot be changed through this endpoint",
+        403,
+      );
     }
 
     if (targetMember.status !== "ACTIVE") {
-      throw new AppError("Only active members can have their roles changed", 409);
+      throw new AppError(
+        "Only active members can have their roles changed",
+        409,
+      );
     }
 
     if (targetMember.role === input.role) {
@@ -222,10 +230,7 @@ export async function updateAgencyMemberStatus(
 
     // ADMINs can manage AGENTs only.
     if (requester.role === "ADMIN" && targetMember.role !== "AGENT") {
-      throw new AppError(
-        "Administrators can only manage agents",
-        403,
-      );
+      throw new AppError("Administrators can only manage agents", 403);
     }
 
     if (targetMember.status === "REMOVED") {
@@ -240,6 +245,19 @@ export async function updateAgencyMemberStatus(
         `Member is already ${input.status.toLowerCase()}`,
         409,
       );
+    }
+
+    if (input.status === "SUSPENDED") {
+      await tx.propertyRepresentation.updateMany({
+        where: {
+          agencyId,
+          assignedMemberId: targetMember.id,
+          status: { in: ["PENDING", "ACTIVE"] },
+        },
+        data: {
+          assignedMemberId: null,
+        },
+      });
     }
 
     return tx.agencyMember.update({
@@ -280,11 +298,17 @@ export async function removeAgencyMember(
     });
 
     if (!requester || requester.status !== "ACTIVE") {
-      throw new AppError("You do not have an active membership in this agency", 403);
+      throw new AppError(
+        "You do not have an active membership in this agency",
+        403,
+      );
     }
 
     if (requester.role !== "OWNER" && requester.role !== "ADMIN") {
-      throw new AppError("You do not have permission to remove agency members", 403);
+      throw new AppError(
+        "You do not have permission to remove agency members",
+        403,
+      );
     }
 
     const target = await tx.agencyMember.findFirst({
@@ -297,7 +321,10 @@ export async function removeAgencyMember(
     }
 
     if (target.userId === userId) {
-      throw new AppError("You cannot remove yourself through this endpoint", 403);
+      throw new AppError(
+        "You cannot remove yourself through this endpoint",
+        403,
+      );
     }
 
     if (target.role === "OWNER") {
@@ -311,6 +338,17 @@ export async function removeAgencyMember(
     if (target.status === "REMOVED") {
       throw new AppError("This member has already been removed", 409);
     }
+
+    await tx.propertyRepresentation.updateMany({
+      where: {
+        agencyId,
+        assignedMemberId: target.id,
+        status: { in: ["PENDING", "ACTIVE"] },
+      },
+      data: {
+        assignedMemberId: null,
+      },
+    });
 
     return tx.agencyMember.update({
       where: { id: memberId },
@@ -327,10 +365,7 @@ export async function removeAgencyMember(
   });
 }
 
-export async function leaveAgency(
-  agencyId: string,
-  userId: string,
-) {
+export async function leaveAgency(agencyId: string, userId: string) {
   return prisma.$transaction(async (tx) => {
     const agency = await tx.agency.findFirst({
       where: { id: agencyId, deletedAt: null },
@@ -367,20 +402,16 @@ export async function leaveAgency(
       );
     }
 
-    const assignedRepresentations =
-      await tx.propertyRepresentation.count({
-        where: {
-          assignedMemberId: membership.id,
-          status: { in: ["PENDING", "ACTIVE"] },
-        },
-      });
-
-    if (assignedRepresentations > 0) {
-      throw new AppError(
-        "Reassign your pending or active property representations before leaving",
-        409,
-      );
-    }
+    await tx.propertyRepresentation.updateMany({
+      where: {
+        agencyId,
+        assignedMemberId: membership.id,
+        status: { in: ["PENDING", "ACTIVE"] },
+      },
+      data: {
+        assignedMemberId: null,
+      },
+    });
 
     return tx.agencyMember.update({
       where: { id: membership.id },
