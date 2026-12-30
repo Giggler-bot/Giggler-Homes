@@ -326,7 +326,8 @@ model Agency {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  location Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  location                       Location?              @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  verificationAuditLogsAsSubject VerificationAuditLog[] @relation("VerificationAuditAgencySubject")
 
   members              AgencyMember[]
   invitations          AgencyInvitation[]
@@ -856,10 +857,13 @@ model userVerification {
 }
 
 model VerificationAuditLog {
-  id                        String                     @id @default(cuid())
-  actorId                   String
-  actorType                 VerificationAuditActorType
-  subjectUserId             String
+  id        String                     @id @default(cuid())
+  actorId   String
+  actorType VerificationAuditActorType
+
+  subjectUserId   String?
+  subjectAgencyId String?
+
   verificationKind          VerificationAuditKind
   verificationId            String
   documentId                String?
@@ -867,7 +871,7 @@ model VerificationAuditLog {
   reason                    VerificationAuditReason?
   ipAddress                 String?
   userAgent                 String?
-  occurredAt                DateTime                   @default(now())
+  occurredAt                DateTime                 @default(now())
   retentionExpiresAt        DateTime?
   retentionHoldAt           DateTime?
   retentionHoldReason       String?
@@ -875,11 +879,13 @@ model VerificationAuditLog {
   retentionHoldReleasedAt   DateTime?
   retentionHoldReleasedById String?
 
-  actor   User @relation("VerificationAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
-  subject User @relation("VerificationAuditSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
+  actor         User    @relation("VerificationAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+  subject       User?    @relation("VerificationAuditSubject", fields: [subjectUserId], references: [id], onDelete: Restrict)
+  subjectAgency Agency? @relation("VerificationAuditAgencySubject", fields: [subjectAgencyId], references: [id], onDelete: Restrict)
 
   @@index([verificationId, occurredAt])
   @@index([subjectUserId, occurredAt])
+  @@index([subjectAgencyId, occurredAt])
   @@index([actorId, occurredAt])
   @@index([retentionExpiresAt])
 }

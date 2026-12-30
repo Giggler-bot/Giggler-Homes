@@ -101,6 +101,6 @@ export const getVerificationDocumentController = async (
 
   res.status(200).json({
     success: true,
-    data: document,
+    data: result,
   });
 };
