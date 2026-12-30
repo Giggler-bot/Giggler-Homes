@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 
 import { authenticate } from "../../middleware/authenticate.js";
@@ -15,6 +14,7 @@ import {
   verificationDocumentUploadSchema,
   getVerificationDocumentSchema,
   agencyFirmLicenceDocumentUploadSchema,
+  individualProfessionalLicenceDocumentUploadSchema,
 } from "./verification.validation.js";
 
 import {
@@ -32,6 +32,7 @@ import {
   uploadUserVerificationDocumentController,
   uploadAgencyFirmLicenceDocumentController,
   getVerificationDocumentController,
+  uploadIndividualProfessionalLicenceDocumentController,
 } from "./verificationDocument.controller.js";
 
 const verificationRouter = Router();
@@ -48,10 +49,7 @@ verificationRouter.post(
   createUserVerificationController,
 );
 
-verificationRouter.get(
-  "/user/me",
-  getUserVerificationController,
-);
+verificationRouter.get("/user/me", getUserVerificationController);
 
 // ==========================================
 // Ownership Verification Routes
@@ -134,6 +132,15 @@ verificationRouter.post(
   validateRequest(agencyFirmLicenceDocumentUploadSchema),
   validateVerificationFile,
   uploadAgencyFirmLicenceDocumentController,
+);
+
+// Individual AGENT/BROKER licence documents
+verificationRouter.post(
+  "/professional-licences/:licenceId/documents",
+  verificationUpload.single("file"),
+  validateRequest(individualProfessionalLicenceDocumentUploadSchema),
+  validateVerificationFile,
+  uploadIndividualProfessionalLicenceDocumentController,
 );
 
 export default verificationRouter;

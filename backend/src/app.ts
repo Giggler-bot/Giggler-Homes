@@ -33,6 +33,7 @@ import agencyInvitationRouter from "./modules/agency/agency-invitation.routes.js
 import agencyMemberRouter from "./modules/agency/agency-member.routes.js";
 import agencyRepresentationRouter from "./modules/agency/agency-representation.routes.js";
 import professionalLicenceRouter from "./modules/agency/professional-licence.routes.js";
+import individualProfessionalLicenceRouter from "./modules/agency/individual-professional-licence.routes.js";
 
 const app = express();
 
@@ -139,6 +140,8 @@ app.use("/api/v1/agencies", agencyMemberRouter);
 app.use("/api/v1/agencies", agencyRepresentationRouter);
 
 app.use("/api/v1/agencies", professionalLicenceRouter);
+
+app.use("/api/v1/professional-licences", individualProfessionalLicenceRouter);
 
 // -----------------------------------------------------------------------------
 // 404 and global error handling

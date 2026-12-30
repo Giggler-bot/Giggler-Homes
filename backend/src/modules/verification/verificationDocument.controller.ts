@@ -5,6 +5,7 @@ import {
   uploadOwnershipVerificationDocument,
   uploadBusinessVerificationDocument,
   uploadAgencyFirmLicenceDocument,
+  uploadIndividualProfessionalLicenceDocument,
   getVerificationDocumentDownloadUrl,
 } from "../../services/verificationDocument.service.js";
 
@@ -101,6 +102,31 @@ export const uploadAgencyFirmLicenceDocumentController = async (
 
   const document = await uploadAgencyFirmLicenceDocument({
     agencyId: req.params.agencyId,
+    licenceId: req.params.licenceId,
+    userId: req.user!.id,
+    buffer: req.file.buffer,
+    mimeType: req.file.mimetype,
+  });
+
+  res.status(201).json({
+    success: true,
+    data: {
+      id: document.id,
+      docType: document.docType,
+      uploadedAt: document.uploadedAt,
+    },
+  });
+};
+
+export const uploadIndividualProfessionalLicenceDocumentController = async (
+  req: Request<{ licenceId: string }>,
+  res: Response,
+) => {
+  if (!req.file) {
+    throw new AppError("Verification document is required", 400);
+  }
+
+  const document = await uploadIndividualProfessionalLicenceDocument({
     licenceId: req.params.licenceId,
     userId: req.user!.id,
     buffer: req.file.buffer,

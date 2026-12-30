@@ -706,6 +706,108 @@ export const uploadAgencyFirmLicenceDocument = async ({
   }
 };
 
+/**
+ * Upload the REAC licence document belonging to an individual
+ * AGENT or BROKER professional licence.
+ *
+ * Only the registered licence holder can upload it.
+ */
+export const uploadIndividualProfessionalLicenceDocument = async ({
+  licenceId,
+  userId,
+  buffer,
+  mimeType,
+}: {
+  licenceId: string;
+  userId: string;
+  buffer: Buffer;
+  mimeType: string;
+}) => {
+  const uploaded = await uploadVerificationDocument({ buffer, mimeType });
+
+  try {
+    const document = await prisma.$transaction(
+      async (tx) => {
+        const licenceRows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id"
+          FROM "ProfessionalLicence"
+          WHERE "id" = ${licenceId}
+          FOR UPDATE
+        `;
+
+        if (licenceRows.length === 0) {
+          throw new AppError("Professional licence not found", 404);
+        }
+
+        const licence = await tx.professionalLicence.findUnique({
+          where: { id: licenceId },
+          select: {
+            id: true,
+            kind: true,
+            userId: true,
+            status: true,
+          },
+        });
+
+        if (!licence) {
+          throw new AppError("Professional licence not found", 404);
+        }
+
+        if (licence.kind !== "AGENT" && licence.kind !== "BROKER") {
+          throw new AppError(
+            "This document can only be uploaded for an individual professional licence",
+            400,
+          );
+        }
+
+        if (licence.userId !== userId) {
+          throw new AppError(
+            "You are not authorized to upload documents for this licence",
+            403,
+          );
+        }
+
+        if (licence.status !== "PENDING_VERIFICATION") {
+          throw new AppError(
+            "Documents can only be uploaded while the licence is pending verification",
+            409,
+          );
+        }
+
+        return tx.verificationDocument.create({
+          data: {
+            storageKey: uploaded.storageKey,
+            fileUrl: null,
+            format: uploaded.format,
+            docType: "REAC_LICENCE",
+            professionalLicenceId: licence.id,
+          },
+        });
+      },
+      {
+        maxWait: 5000,
+        timeout: 10000,
+      },
+    );
+
+    return document;
+  } catch (error) {
+    try {
+      await deleteVerificationDocument(uploaded.storageKey);
+    } catch (cleanupError) {
+      console.error(
+        "Failed to clean up individual professional licence document after database failure",
+        {
+          storageKey: uploaded.storageKey,
+          error: cleanupError,
+        },
+      );
+    }
+
+    throw error;
+  }
+};
+
 export const getVerificationDocumentDownloadUrl = async (
   documentId: string,
   userId: string,
@@ -745,6 +847,7 @@ export const getVerificationDocumentDownloadUrl = async (
             id: true,
             kind: true,
             agencyId: true,
+            userId: true,
             agency: {
               select: {
                 id: true,
@@ -783,6 +886,7 @@ export const getVerificationDocumentDownloadUrl = async (
 
       isAuthorized =
         isAuthorized || document.userVerification.userId === userId;
+        
     } else if (document.ownershipVerification) {
       verificationKind = VerificationAuditKind.OWNERSHIP;
       verificationId = document.ownershipVerification.id;
@@ -791,6 +895,7 @@ export const getVerificationDocumentDownloadUrl = async (
       // Preserve the existing authorization rule.
       isAuthorized =
         isAuthorized || document.ownershipVerification.submittedById === userId;
+
     } else if (document.businessVerification) {
       verificationKind = VerificationAuditKind.BUSINESS;
       verificationId = document.businessVerification.id;
@@ -798,22 +903,39 @@ export const getVerificationDocumentDownloadUrl = async (
 
       isAuthorized =
         isAuthorized || document.businessVerification.ownerId === userId;
+
     } else if (document.professionalLicence) {
       const licence = document.professionalLicence;
 
-      if (licence.kind !== "FIRM" || !licence.agencyId || !licence.agency) {
-        throw new AppError("Invalid agency FIRM licence document", 500);
-      }
-
-      if (licence.agency.deletedAt && !isAdmin) {
-        throw new AppError("Agency not found", 404);
-      }
-
       verificationKind = VerificationAuditKind.LICENCE;
       verificationId = licence.id;
-      subjectAgencyId = licence.agencyId;
 
-      isAuthorized = isAuthorized || licence.agency.members.length > 0;
+      if (licence.kind === "FIRM") {
+        if (!licence.agencyId || !licence.agency) {
+          throw new AppError("Invalid agency FIRM licence document", 500);
+        }
+
+        if (licence.agency.deletedAt && !isAdmin) {
+          throw new AppError("Agency not found", 404);
+        }
+
+        subjectAgencyId = licence.agencyId;
+
+        isAuthorized = isAuthorized || licence.agency.members.length > 0;
+      } else if (licence.kind === "AGENT" || licence.kind === "BROKER") {
+        if (!licence.userId) {
+          throw new AppError(
+            "Invalid individual professional licence document",
+            500,
+          );
+        }
+
+        subjectUserId = licence.userId;
+
+        isAuthorized = isAuthorized || licence.userId === userId;
+      } else {
+        throw new AppError("Unsupported professional licence document", 500);
+      }
     } else {
       throw new AppError(
         "Verification document is not linked to a verification record",

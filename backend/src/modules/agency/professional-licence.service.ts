@@ -249,3 +249,163 @@ export async function getAgencyFirmLicences(
     },
   });
 }
+
+
+type SubmitIndividualProfessionalLicenceInput = {
+  kind: "AGENT" | "BROKER";
+  licenceNumber: string;
+  issuedAt?: Date;
+  expiresAt?: Date;
+};
+
+/**
+ * Submit an individual AGENT or BROKER professional licence.
+ *
+ * Agency membership is not required.
+ * Each user may have one pending submission per licence kind.
+ */
+export async function submitIndividualProfessionalLicence(
+  userId: string,
+  input: SubmitIndividualProfessionalLicenceInput,
+) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Lock the user row to prevent concurrent submissions.
+      const lockedUser = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "User"
+        WHERE "id" = ${userId}
+        FOR UPDATE
+      `;
+
+      if (lockedUser.length === 0) {
+        throw new AppError("User account not found", 404);
+      }
+
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          status: true,
+          isEmailVerified: true,
+        },
+      });
+
+      if (!user || user.status !== "ACTIVE") {
+        throw new AppError(
+          "Your account cannot submit a professional licence",
+          403,
+        );
+      }
+
+      if (!user.isEmailVerified) {
+        throw new AppError(
+          "Verify your email address before submitting a licence",
+          403,
+        );
+      }
+
+      const pendingLicence = await tx.professionalLicence.findFirst({
+        where: {
+          userId,
+          kind: input.kind,
+          status: "PENDING_VERIFICATION",
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (pendingLicence) {
+        throw new AppError(
+          `You already have a pending ${input.kind} licence submission`,
+          409,
+        );
+      }
+
+      const licenceNumber = input.licenceNumber.trim();
+
+      if (!licenceNumber) {
+        throw new AppError("Licence number is required", 400);
+      }
+
+      if (
+        input.issuedAt &&
+        input.expiresAt &&
+        input.expiresAt <= input.issuedAt
+      ) {
+        throw new AppError(
+          "Licence expiry date must be later than its issue date",
+          400,
+        );
+      }
+
+      return tx.professionalLicence.create({
+        data: {
+          kind: input.kind,
+          issuer: "REAC",
+          licenceNumber,
+          issuedAt: input.issuedAt,
+          expiresAt: input.expiresAt,
+          userId,
+          status: "PENDING_VERIFICATION",
+        },
+        select: {
+          id: true,
+          kind: true,
+          issuer: true,
+          licenceNumber: true,
+          status: true,
+          issuedAt: true,
+          expiresAt: true,
+          userId: true,
+          createdAt: true,
+        },
+      });
+    });
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "P2002"
+    ) {
+      throw new AppError(
+        "This licence number has already been registered",
+        409,
+      );
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Retrieve the authenticated user's individual professional licences.
+ */
+export async function getMyProfessionalLicences(userId: string) {
+  return prisma.professionalLicence.findMany({
+    where: {
+      userId,
+      kind: {
+        in: ["AGENT", "BROKER"],
+      },
+    },
+    select: {
+      id: true,
+      kind: true,
+      issuer: true,
+      licenceNumber: true,
+      status: true,
+      issuedAt: true,
+      expiresAt: true,
+      reviewedAt: true,
+      rejectionReason: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+}

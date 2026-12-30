@@ -108,3 +108,13 @@ export const agencyFirmLicenceDocumentUploadSchema = z.object({
     docType: z.literal("REAC_LICENCE"),
   }),
 });
+
+export const individualProfessionalLicenceDocumentUploadSchema =
+  z.object({
+    params: z.object({
+      licenceId: z.uuid(),
+    }),
+    body: z.object({
+      docType: z.literal("REAC_LICENCE"),
+    }),
+  });
