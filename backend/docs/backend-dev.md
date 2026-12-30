@@ -7,8 +7,8 @@
 **Database:** Neon PostgreSQL
 **Authentication:** JWT and bcryptjs
 **Validation:** Zod
-**Current Progress:** Backend implementation and module testing complete through Phase 18 — Authentication and Session Management
-**Next Milestone:** Backend Handover and Frontend Integration Preparation
+**Current Progress:** Phases 1–19 complete, including Agency Management; Agent Management is the next planned backend phase
+**Next Milestone:** Phase 20 — Agent Management, followed by backend handover and frontend integration preparation
 
 ---
 
@@ -33,7 +33,8 @@
 17. [Documentation Milestone](#documentation-milestone)
 18. [Development Update Template](#development-update-template)
 19. [Phase 14 — Verification](#phase-14--verification)
-20. [Latest Project Status](#latest-project-status)
+20. [Phase 19 — Agency Management](#phase-19--agency-management)
+21. [Latest Project Status](#latest-project-status)
 
 ---
 
@@ -380,7 +381,9 @@ The backend is being built incrementally. Each phase is implemented, tested, and
 | Phase 16 | Administration | Complete |
 | Phase 17 | Backend Integration and Testing | Complete |
 | Phase 18 | Authentication and Session Management | Complete |
-| Phase 19 | Deployment | Not started |
+| Phase 19 | Agency Management | Complete |
+| Phase 20 | Agent Management | Next |
+| Deployment | Deployment and production release | Not started |
 
 # Phase 1 — Express and TypeScript Foundation
 
@@ -904,7 +907,7 @@ The current user is returned without password information.
 
 # Current API Endpoints
 
-The backend now contains completed endpoints across Authentication, Property, Listings, and Media.
+The backend now contains completed endpoints across Authentication, Property, Listings, Media, and the confirmed Agency Management routes listed below.
 
 | Method | Endpoint | Authentication | Status |
 |---|---|---|---|
@@ -926,6 +929,11 @@ The backend now contains completed endpoints across Authentication, Property, Li
 | GET | `/api/v1/inquiries/:inquiryId` | Required | Complete |
 | PATCH | `/api/v1/inquiries/:inquiryId/respond` | Required | Complete |
 | PATCH | `/api/v1/inquiries/:inquiryId/close` | Required | Complete |
+
+| POST | `/api/v1/agencies` | Authenticated; active user with verified email | Create an agency and its initial OWNER membership |
+| POST | `/api/v1/agencies/:agencyId/professional-licences/firm` | Authenticated; active agency OWNER | Submit a firm professional licence |
+| GET | `/api/v1/agencies/:agencyId/professional-licences/firm` | Authenticated; active agency OWNER | Retrieve firm licence submissions |
+| POST | `/api/v1/verifications/agencies/:agencyId/professional-licences/:licenceId/documents` | Authenticated; active agency OWNER | Upload a private REAC firm-licence document |
 
 Additional Property and Listing endpoints are documented in their respective phase sections.
 
@@ -957,11 +965,32 @@ backend/
 │   │   └── notFound.ts
 │   │
 │   ├── modules/
-│   │   └── auth/
-│   │       ├── auth.controller.ts
-│   │       ├── auth.routes.ts
-│   │       ├── auth.schema.ts
-│   │       └── auth.service.ts
+│   │   ├── auth/
+│   │   │   ├── auth.controller.ts
+│   │   │   ├── auth.routes.ts
+│   │   │   ├── auth.schema.ts
+│   │   │   └── auth.service.ts
+│   │   └── agency/
+│   │       ├── agency.routes.ts
+│   │       ├── agency.controller.ts
+│   │       ├── agency.service.ts
+│   │       ├── agency.validation.ts
+│   │       ├── agency-invitation.routes.ts
+│   │       ├── agency-invitation.controller.ts
+│   │       ├── agency-invitation.service.ts
+│   │       ├── agency-invitation.validation.ts
+│   │       ├── agency-member.routes.ts
+│   │       ├── agency-member.controller.ts
+│   │       ├── agency-member.service.ts
+│   │       ├── agency-member.validation.ts
+│   │       ├── agency-representation.routes.ts
+│   │       ├── agency-representation.controller.ts
+│   │       ├── agency-representation.service.ts
+│   │       ├── agency-representation.validation.ts
+│   │       ├── professional-licence.routes.ts
+│   │       ├── professional-licence.controller.ts
+│   │       ├── professional-licence.service.ts
+│   │       └── professional-licence.validation.ts
 │   │
 │   ├── types/
 │   │   └── express.d.ts
@@ -976,7 +1005,7 @@ backend/
 └── tsconfig.json
 ```
 
-The exact structure may change as new modules are added.
+The agency module also uses `src/workers/agency-representation-expiry.worker.ts` for representation expiry. The agency module also uses `src/workers/agency-representation-expiry.worker.ts` for representation expiry. The exact structure may change as new modules are added.
 
 ---
 
@@ -996,6 +1025,18 @@ The following security practices are currently implemented.
 * The JWT secret is stored in `.env`.
 * Access tokens have an expiration period.
 * Invalid and expired tokens return `401 Unauthorized`.
+
+## Agency Authorization and Ownership Boundaries
+
+- Agency access is based on an active `AgencyMember` record for the specific agency, not solely on the user's global `User.role`.
+- Agency membership roles are `OWNER`, `ADMIN`, and `AGENT`; membership statuses are `ACTIVE`, `SUSPENDED`, and `REMOVED`.
+- The active agency OWNER controls owner-only operations, including FIRM licence submission and retrieval, and ownership transfer.
+- An ADMIN has limited operational permissions. An ADMIN cannot manage the FIRM licence or perform OWNER-only actions.
+- An AGENT cannot perform agency administration or invite other members.
+- Agency IDs and resource IDs must be checked against the authenticated member's agency context. Authentication alone does not grant cross-agency access.
+- `Property.ownerId` remains the primary property-management authority. A `PropertyOwnership` association does not by itself transfer that authority, and an agency representation does not transfer legal ownership.
+- Only the primary property owner (`Property.ownerId`) can approve or decline an agency representation request.
+- Suspension, removal, or departure of an assigned agency member clears that member's pending/active representation assignments within the same transaction. Reactivation does not automatically restore assignments.
 
 ## Login Errors
 
@@ -2574,7 +2615,9 @@ The architecture and backend documentation should continue to describe the real 
 
 ---
 
-# Current Progress Summary
+# Historical Progress Snapshot — Phase 12
+
+> This is a preserved historical snapshot from the earlier Phase 12 checkpoint. The authoritative current status is recorded in the **Latest Project Status** section at the end of this document.
 
 ```text
 Phase 1  ✅ Backend Project Setup
@@ -6755,6 +6798,338 @@ Phase 18 is complete. The backend supports multi-session authentication for web 
 
 ---
 
+# Phase 19 — Agency Management
+
+**Status:** Complete
+
+## Goal
+
+Build the agency-management foundation that allows real-estate agencies to operate within Giggler Homes, manage their membership, request authority to represent properties, assign work to agency members, and submit firm professional-licence evidence.
+
+The implementation reuses the existing modular Express application. It does not introduce a separate service or microservice.
+
+## 19.1 — Agency foundation
+
+The agency foundation is implemented under:
+
+```text
+src/modules/agency/
+  agency.routes.ts
+  agency.controller.ts
+  agency.service.ts
+  agency.validation.ts
+```
+
+The router is mounted at `/api/v1/agencies`.
+
+Agency creation:
+
+- Requires an authenticated, active user with a verified email address.
+- Creates the Agency record and the initial `AgencyMember` OWNER membership in one database transaction.
+- New agencies begin in `DRAFT` status.
+- Uses a unique agency slug.
+- Agency soft deletion is represented by `deletedAt`; ordinary agency operations exclude deleted agencies.
+
+Agency status values:
+
+```prisma
+enum AgencyStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+```
+
+## 19.2 — Agency membership and invitations
+
+Membership is represented by `AgencyMember`; invitation lifecycle is represented by `AgencyInvitation`.
+
+Roles:
+
+```prisma
+enum AgencyMemberRole {
+  OWNER
+  ADMIN
+  AGENT
+}
+```
+
+Membership statuses:
+
+```prisma
+enum AgencyMemberStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+```
+
+Invitation statuses:
+
+```prisma
+enum AgencyInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REVOKED
+}
+```
+
+Implemented invitation behaviour:
+
+- Invitation tokens are generated securely and stored as hashes rather than raw tokens.
+- Invitations expire after seven days.
+- Invitation emails use the reusable email service through `sendAgencyInvitationEmail`.
+- OWNER can invite ADMIN and AGENT members.
+- ADMIN can invite AGENT members only.
+- AGENT cannot invite members.
+- Only OWNER can manage ADMIN invitations and ADMIN membership.
+- ADMIN can revoke only invitations they issued for AGENT roles.
+- Ordinary invitations cannot grant the OWNER role.
+- Duplicate pending invitations and self-invitations are rejected.
+- Acceptance, decline, expiration, and revocation are handled by the invitation lifecycle.
+
+The invitation email provider remains subject to the configured Resend sender/domain verification. A verified sending domain is required before sending to arbitrary recipients outside the provider's permitted test-recipient rules.
+
+## 19.3 — Member management and ownership transfer
+
+The member-management module supports:
+
+- Listing agency members.
+- Updating permitted member roles.
+- Suspending and reactivating members.
+- Removing members.
+- Allowing eligible members to leave an agency.
+- Transferring agency ownership.
+
+Important rules:
+
+- The OWNER cannot be suspended, removed, or leave through the ordinary member-leave endpoint.
+- ADMIN can manage AGENT members within the implemented permission boundary, but cannot manage OWNER or ADMIN membership.
+- Ownership transfer is performed transactionally: the current OWNER becomes ADMIN and an eligible active ADMIN or AGENT becomes OWNER.
+- A member suspension, removal, or leave operation clears their pending/active representation assignments in the same transaction.
+- Reactivating a member does not automatically restore old assignments.
+
+The route ordering places `/members/me` before the member-ID route so the literal `me` path is not interpreted as a member identifier.
+
+## 19.4 — Property representation
+
+Agency property representation is implemented using `PropertyRepresentation` and the `RepresentationStatus` lifecycle:
+
+```prisma
+enum RepresentationStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+```
+
+Implemented capabilities include:
+
+- Requesting representation of a property.
+- Approving or declining a request.
+- Retrieving agency/property representation information.
+- Assigning an active agency member to a representation.
+- Revoking a representation.
+- Expiring pending requests and active representations when their configured lifecycle dates require it.
+
+Authorization and business rules:
+
+- Only the primary property owner (`Property.ownerId`) can approve or decline a representation request.
+- Agency OWNER and ADMIN members can perform the agency-side request, assignment, and revocation operations permitted by the service.
+- An active agency membership is required for agency-side operations.
+- DRAFT agencies may request representation; SUSPENDED and CLOSED agencies are blocked from the affected operations.
+- Pending requests expire after seven days.
+- An approved active representation has no automatic `expiresAt` unless an explicit end date (`endsAt`) is configured.
+- A PostgreSQL partial unique index enforces at most one ACTIVE representation per property:
+
+```sql
+CREATE UNIQUE INDEX "PropertyRepresentation_one_active_per_property_key"
+ON "PropertyRepresentation" ("propertyId")
+WHERE "status" = 'ACTIVE';
+```
+
+The index was introduced by migration:
+
+```text
+20261223154120_enforce_single_active_property_representation
+```
+
+### Representation expiry worker
+
+The worker is located at:
+
+```text
+src/workers/agency-representation-expiry.worker.ts
+```
+
+It is registered with the existing scheduler to run every minute and uses the existing tracked-job pattern. TypeScript compilation passed after registration. The scheduled worker's actual production-like timed execution has not been independently confirmed; do not treat compilation as proof of a completed scheduled run.
+
+## 19.5 — Professional licence foundation
+
+Professional licences are stored in `ProfessionalLicence` and support:
+
+```prisma
+enum LicenceKind {
+  FIRM
+  BROKER
+  AGENT
+}
+
+enum LicenceStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  REVOKED
+}
+```
+
+The database enforces exactly one licence holder:
+
+- `FIRM` licences belong to an Agency.
+- `BROKER` and `AGENT` licences belong to an individual User.
+
+The holder constraint is enforced by a PostgreSQL check constraint. The `ProfessionalLicence` record is the source of truth for licence data. `Agency.licenceNumber` is a legacy field and must not be dual-written as a second source of truth.
+
+### Implemented FIRM licence workflow
+
+The current agency licence endpoints are:
+
+```http
+POST /api/v1/agencies/:agencyId/professional-licences/firm
+GET  /api/v1/agencies/:agencyId/professional-licences/firm
+```
+
+Submission rules:
+
+- Only an active agency OWNER can submit or retrieve the agency FIRM licence records.
+- The authenticated user must be active and have a verified email.
+- One `PENDING_VERIFICATION` FIRM submission is allowed per agency at a time.
+- The service locks the Agency row before checking and creating a submission, protecting the one-pending-submission rule against concurrent requests.
+- DRAFT and ACTIVE agencies may submit; SUSPENDED and CLOSED agencies are blocked.
+- Duplicate `(issuer, licenceNumber)` values are rejected.
+- Expiry must be later than issue date when both are supplied.
+- The FIRM licence uses issuer `REAC` and begins in `PENDING_VERIFICATION`.
+
+The earlier `Agency.licenceNumber` field is not updated as part of this workflow.
+
+## 19.6 — Private FIRM licence document upload and access
+
+The agency FIRM licence document endpoint is:
+
+```http
+POST /api/v1/verifications/agencies/:agencyId/professional-licences/:licenceId/documents
+```
+
+Request format:
+
+- `multipart/form-data`
+- File field: `file` (type File in Postman/FormData).
+- Body field: `docType=REAC_LICENCE`.
+- Supported file types follow the existing verification-upload middleware: JPEG, PNG, WebP, and PDF.
+- Maximum file size is 10 MB.
+
+Storage and access controls:
+
+- Verification documents use the private Cloudinary configuration in `src/config/cloudinary.ts`.
+- Uploads use Cloudinary `resource_type: "raw"` and `type: "authenticated"`.
+- The database stores the private `storageKey`; `fileUrl` remains `null`.
+- The document is associated through `professionalLicenceId` and `docType=REAC_LICENCE`.
+- Only an active agency OWNER can upload or retrieve the agency FIRM licence document.
+- Platform ADMIN access is permitted for secure document retrieval through the existing document-access flow.
+- Agency ADMIN and AGENT members, unrelated users, and unauthenticated requests are not granted document access.
+- Download URLs are short-lived (five minutes) and issued through the authenticated document endpoint; raw private storage URLs are not exposed as public file URLs.
+- Failed database creation after Cloudinary upload triggers deletion of the uploaded asset to avoid an orphaned private file.
+
+The correct document download endpoint remains:
+
+```http
+GET /api/v1/verifications/documents/:documentId
+```
+
+### VerificationDocument parent constraint
+
+The PostgreSQL `VerificationDocument_exactly_one_parent_check` constraint originally counted only the user, ownership, and business verification parent columns. It was updated to include all supported parent columns:
+
+- `userVerificationId`
+- `ownershipVerificationId`
+- `businessVerificationId`
+- `professionalLicenceId`
+- `propertyRepresentationId`
+
+Exactly one parent reference must be non-null. The migration was applied successfully after the FIRM licence upload initially exposed the stale database check constraint.
+
+## 19.7 — Verification audit logging
+
+`VerificationAuditLog` supports both individual and agency subjects.
+
+- `actorId` identifies the authenticated user performing the action.
+- `subjectUserId` identifies an individual verification subject when applicable.
+- `subjectAgencyId` identifies the agency subject when applicable.
+- Exactly one subject reference is required by the database constraint.
+- FIRM licence document access is recorded with `verificationKind=LICENCE`, the `ProfessionalLicence` ID as `verificationId`, the `VerificationDocument` ID as `documentId`, and `DOCUMENT_URL_ISSUED` as the action.
+
+The agency is the subject of a FIRM licence audit event; it must not be incorrectly recorded as an individual user subject.
+
+## 19.8 — REAC verification boundary
+
+The implemented workflow supports licence submission, private evidence upload, secure access, and audit logging. It does **not** automatically verify a licence against REAC.
+
+REAC verification is a manual administrative process. An uploaded document and a `PENDING_VERIFICATION` record must not be represented as an approved or verified licence. A licence should only move to an approved status after the appropriate manual verification decision is recorded by an authorized process.
+
+The FIRM workflow is implemented. Individual BROKER and AGENT licence submission/review workflows are not yet implemented and are part of the planned Agent Management phase.
+
+## 19.9 — Database migrations and integrity work
+
+Agency-related schema work includes the agency foundation migration and subsequent migrations for representation integrity and verification document parent constraints.
+
+Confirmed migration names include:
+
+```text
+20261217200130_agency_management_foundation
+20261223154120_enforce_single_active_property_representation
+```
+
+A subsequent migration was also created and applied to extend `VerificationDocument_exactly_one_parent_check` to include `professionalLicenceId` and `propertyRepresentationId`. Its exact timestamped directory name should be copied from the local `prisma/migrations` directory when the final backend archive is reviewed; it is intentionally not guessed here.
+
+Migration history is immutable after application. Any future correction must be introduced as a new migration.
+
+## 19.10 — Testing and completion status
+
+The Agency Module was tested incrementally through Postman and direct database checks.
+
+Confirmed testing includes:
+
+- Agency creation and initial OWNER membership.
+- Invitation lifecycle and invitation permission boundaries.
+- Member management, role restrictions, suspension/removal/leave and ownership transfer.
+- Representation workflow and authorization rules implemented in the module.
+- FIRM licence submission and retrieval.
+- FIRM licence private document upload.
+- Private document retrieval authorization for the agency OWNER and platform ADMIN.
+- Rejection of unauthorized access by agency ADMIN, agency AGENT, unrelated users, and unauthenticated requests.
+- Upload validation cases including missing file, unsupported type, invalid file signature, oversize upload, and invalid document type.
+- Database verification of document parent association, `fileUrl=null`, licence state, and agency-subject audit records.
+
+The user confirmed that the complete 23-case FIRM licence upload/retrieval/database test checklist passed. The FIRM licence remains `PENDING_VERIFICATION` until a manual REAC review is completed.
+
+The TypeScript check passed after the FIRM licence upload and retrieval integration. The required Prisma migration and Prisma Client generation were also completed successfully.
+
+The representation expiry worker is registered and type-checked; an actual timed worker execution remains unverified.
+
+## 19.11 — Result and next phase
+
+Agency Management is complete for the functionality described above. The next planned backend phase is **Phase 20 — Agent Management**, including individual agent/broker professional identity and licence workflows and the agent-specific capabilities agreed during that phase.
+
+Do not duplicate the existing `AgencyMember` model when implementing Agent Management. Agency membership and professional licensing are separate concepts: being an agency member with role `AGENT` does not automatically establish that the individual holds an active or verified professional licence.
+
+---
+
 # Latest Project Status
 
 ## Completed Development Phases
@@ -6778,11 +7153,13 @@ Phase 15 ✅ Reports and Moderation
 Phase 16 ✅ Administration
 Phase 17 ✅ Backend Integration and Testing
 Phase 18 ✅ Authentication and Session Management
+Phase 19 ✅ Agency Management
+Phase 20 ⏳ Agent Management — next planned backend phase
 ```
 
-**Implementation status:** All planned backend domains and authentication/session workflows have been implemented and tested.
+**Implementation status:** Phases 1–19 are complete for their documented scope. Agent Management is the remaining planned backend feature phase before frontend implementation.
 
-**Deployment status:** Not started. Deployment is intentionally outside the current milestone.
+**Deployment status:** Not started. Deployment remains outside the current pre-frontend implementation milestone.
 
 ## Current Domain Status
 
@@ -6798,46 +7175,36 @@ Inquiries                    ✅
 Verification                 ✅
 Reports and Moderation       ✅
 Administration               ✅
+Agency Management            ✅
+Agent Management             ⏳ Next
 ```
 
 ## Testing and Integration Status
 
-The backend modules were tested during their respective development phases. The final authentication and session-management workflow was also tested, including web and mobile token delivery, refresh-token rotation, session revocation, and concurrent refresh behavior.
+The completed backend modules were tested during their respective development phases. Agency Management was tested incrementally, and the user confirmed that all 23 cases in the final FIRM licence upload, retrieval, authorization, and database verification checklist passed.
 
-The completed backend testing milestone does not mean that every possible production environment or deployment scenario has been exercised. Deployment-specific validation remains for the deployment phase.
+The representation expiry worker is registered with the scheduler and passed TypeScript checking, but an actual timed worker execution has not been independently confirmed. Manual REAC verification remains an administrative process; file upload does not approve a licence.
+
+The completed testing milestone does not mean that every production environment, load condition, or deployment scenario has been exercised. Deployment-specific validation remains outstanding.
 
 ## Current Migration State
 
-The latest recorded database reconciliation and authentication/session schema migrations have been applied. The migration history is preserved; previously applied migrations are treated as immutable.
+Agency-related migrations have been applied, including the agency foundation, the partial unique index enforcing one ACTIVE representation per property, and the expanded `VerificationDocument` exactly-one-parent constraint. Migration history is preserved; previously applied migrations are treated as immutable.
 
-Before frontend integration, the backend ZIP and the current database schema/migration history should remain the implementation references. This document must not replace verification against the actual source code.
+Before frontend integration, the current backend source, Prisma schema, and migration history remain the implementation references. This document and the API reference must be reconciled against the current source when exact route or response contracts are needed.
 
-## Next Milestone — Backend Handover and Frontend Integration Preparation
+## Next Milestone — Phase 20 Agent Management
 
-The next milestone is documentation and integration preparation, not additional backend feature development.
+The next backend phase will build individual agent management on top of the existing agency and verification foundations. It must reuse `AgencyMember` for agency affiliation and `ProfessionalLicence` for the existing individual `BROKER` and `AGENT` licence-holder structure where appropriate. It must not treat membership as proof of professional licensing.
 
-The work will proceed in this order:
-
-```text
-Update backend development history
-          ↓
-Synchronize architecture documentation
-          ↓
-Document the actual project structure
-          ↓
-Prepare a verified API reference
-          ↓
-Record frontend integration requirements
-          ↓
-Begin frontend implementation incrementally
-```
+After Agent Management is implemented, tested, and documented, the project can proceed to backend handover and frontend integration preparation. The agency portal designs created in Stitch will be reviewed against the completed backend and adjusted during frontend implementation.
 
 Frontend development will follow a page-by-page workflow:
 
 1. Review the approved design for one page.
 2. Implement that page.
-3. Connect it to the existing backend endpoints and data contracts.
-4. Test functionality and responsive behavior.
+3. Connect it to existing backend endpoints and data contracts.
+4. Test functionality and responsive behaviour.
 5. Fix demonstrated integration issues.
 6. Proceed to the next page.
 
@@ -6845,7 +7212,7 @@ Backend changes during frontend development should be limited to requirements de
 
 ## Deployment
 
-Deployment is Phase 19 and is not part of the current work. Deployment readiness documentation may be prepared, but no production deployment is being performed at this stage.
+Deployment has not started. It remains a separate future activity after the pre-frontend backend scope and integration preparation.
 
 ---
 

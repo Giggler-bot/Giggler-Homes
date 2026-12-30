@@ -3,7 +3,7 @@
 **Status:** Backend implementation reference  
 **API version:** `v1`  
 **Base path:** `/api/v1`  
-**Source of truth:** The backend source archive supplied for the Giggler Homes frontend integration work.
+**Source of truth:** The current backend source, route files, validation schemas, controllers, and services. This reference is maintained alongside backend changes.
 
 > This document describes the routes and validation rules present in the reviewed backend source. It is not an OpenAPI specification. Where the route/controller source does not establish a response contract, this document deliberately avoids inventing one. Keep this file synchronized with backend changes.
 
@@ -64,7 +64,7 @@ The route middleware uses these role values:
 - `HOTEL`
 - `ADMIN`
 
-A valid access token alone does not grant access to role-restricted endpoints.
+A valid access token alone does not grant access to role-restricted endpoints. Agency endpoints additionally authorize the authenticated user against an active membership in the specific agency. Agency membership roles (`OWNER`, `ADMIN`, `AGENT`) are distinct from global `User.role` values.
 
 ### Common response and error handling
 
@@ -396,7 +396,7 @@ The route requires authentication. The service enforces who may view, respond to
 ## 10. Verification
 
 Base path: `/verifications`  
-All routes require authentication. Business verification routes additionally require `AGENCY` or `HOTEL`.
+All routes require authentication. Business verification routes additionally require `AGENCY` or `HOTEL`. The agency FIRM licence document route is a separate route and authorizes through active agency OWNER membership rather than the global `AGENCY` role.
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
@@ -432,14 +432,131 @@ All routes require authentication. Business verification routes additionally req
 - Content type: `multipart/form-data`.
 - File field: `file`.
 - Additional body field: `docType`.
-- `docType` accepts:
+- Existing user, ownership, and business document routes accept:
   `NATIONAL_ID`, `PASSPORT`, `VOTERS_ID`, `DRIVERS_LICENSE`, `PROPERTY_DEED`, `UTILITY_BILL`, `LEASE_AGREEMENT`, `BUSINESS_REGISTRATION`.
-- `verificationId` and `documentId` are CUIDs, not UUIDs.
+- The separate agency FIRM licence upload route accepts only `REAC_LICENCE`.
+- Existing verification record IDs and document IDs are CUIDs, not UUIDs. The agency FIRM upload route's `agencyId` and `licenceId` parameters are UUIDs.
 - The upload route applies file validation.
 
 ---
 
-## 11. Admin verification management
+## 11. Agency management
+
+Agency management routes are mounted under:
+
+```text
+/api/v1/agencies
+```
+
+The agency domain is protected by authentication and service-level checks against the user's membership in the specific agency. Do not use the global `User.role` as a substitute for checking `AgencyMember`.
+
+### Agency membership roles
+
+| Agency role | Permission boundary |
+|---|---|
+| `OWNER` | Full agency management within the implemented scope; owner-only membership and FIRM licence operations |
+| `ADMIN` | Limited operational and member-management permissions; may manage permitted AGENT invitations/members, but cannot perform OWNER-only actions or manage the FIRM licence |
+| `AGENT` | Cannot perform agency administration or invite members; access is limited to permitted agent activities |
+
+Membership statuses are `ACTIVE`, `SUSPENDED`, and `REMOVED`. Agency statuses are `DRAFT`, `ACTIVE`, `SUSPENDED`, and `CLOSED`.
+
+### Agency foundation
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/agencies` | Authenticated; active user with verified email | Create an agency and its initial OWNER membership |
+
+The initial agency status is `DRAFT`. Agency creation creates the Agency and initial OWNER `AgencyMember` in one transaction.
+
+### FIRM professional licence
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/agencies/:agencyId/professional-licences/firm` | Authenticated; active agency OWNER | Submit a FIRM professional licence |
+| GET | `/agencies/:agencyId/professional-licences/firm` | Authenticated; active agency OWNER | Retrieve FIRM licence submissions |
+
+Submission fields:
+
+- `licenceNumber`: trimmed string, 1–100 characters.
+- `issuedAt`: optional date value.
+- `expiresAt`: optional date value; must be later than `issuedAt` when both are supplied.
+
+The licence is issued by `REAC` and begins with status `PENDING_VERIFICATION`. One pending FIRM submission is allowed per agency. DRAFT and ACTIVE agencies may submit; SUSPENDED and CLOSED agencies are blocked. Duplicate `(issuer, licenceNumber)` values are rejected.
+
+The active agency OWNER is the only agency member permitted to submit or retrieve FIRM licence records. ADMIN and AGENT membership does not grant this permission.
+
+### FIRM licence document upload
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/verifications/agencies/:agencyId/professional-licences/:licenceId/documents` | Authenticated; active agency OWNER | Upload private REAC FIRM licence evidence |
+
+Request:
+
+- Content type: `multipart/form-data`.
+- File field: `file`.
+- Body field: `docType=REAC_LICENCE`.
+- Supported formats: JPEG, PNG, WebP, PDF.
+- Maximum file size: 10 MB.
+- `agencyId` and `licenceId` are UUID path parameters.
+
+The document is stored in Cloudinary as a raw authenticated asset. The database stores its private storage key and keeps `fileUrl` null. Uploading a document does not verify or activate the licence.
+
+The existing secure document retrieval route is:
+
+```http
+GET /verifications/documents/:documentId
+```
+
+For a FIRM licence document, the agency OWNER and platform ADMIN can retrieve a short-lived private download URL. Agency ADMIN, AGENT, unrelated users, and unauthenticated callers are denied. Access is recorded in `VerificationAuditLog` as a `LICENCE` document URL issuance against the agency subject.
+
+### Agency invitations, members, and property representations
+
+The following route modules are mounted by the application under `/api/v1/agencies`:
+
+- `agency-invitation.routes.ts`
+- `agency-member.routes.ts`
+- `agency-representation.routes.ts`
+
+Their service-level business rules are summarized here, but the individual route paths and request schemas must be copied from the current route and validation source files before frontend implementation. Do not infer endpoint paths from module names.
+
+Implemented invitation rules:
+
+- Invitation tokens are stored as hashes.
+- Invitations expire after seven days.
+- OWNER may invite ADMIN and AGENT.
+- ADMIN may invite AGENT only.
+- AGENT cannot invite.
+- An ordinary invitation cannot grant OWNER.
+- Duplicate pending invitations and self-invitations are rejected.
+
+Implemented member-management rules:
+
+- Members can be listed and permitted roles/statuses managed.
+- OWNER-only operations remain restricted to OWNER.
+- ADMIN member-management permissions are limited to AGENT members and AGENT invitations.
+- OWNER cannot use ordinary suspension, removal, or leave operations.
+- Ownership transfer is transactional and requires an eligible active member.
+- Suspension, removal, or leaving clears pending/active representation assignments in the same transaction; reactivation does not restore assignments automatically.
+
+Implemented representation rules:
+
+- Representation statuses: `PENDING`, `ACTIVE`, `DECLINED`, `REVOKED`, `EXPIRED`.
+- Only the primary property owner (`Property.ownerId`) can approve or decline a request.
+- Agency OWNER/ADMIN can perform permitted agency-side request, assignment, and revocation actions.
+- Pending requests expire after seven days.
+- A partial unique index prevents more than one ACTIVE representation for a property.
+- The expiry worker is registered every minute; actual timed execution has not been independently verified.
+
+### Professional licence and verification boundaries
+
+`ProfessionalLicence` supports `FIRM`, `BROKER`, and `AGENT` kinds, with statuses `PENDING_VERIFICATION`, `ACTIVE`, `SUSPENDED`, `EXPIRED`, and `REVOKED`. The FIRM workflow is implemented in this phase. Individual BROKER and AGENT licence workflows are part of the next planned Agent Management phase.
+
+REAC verification is manual. Uploading a licence document is evidence submission only and must not be displayed as successful verification.
+
+---
+
+## 12. Admin verification management
 
 Base path: `/admin`  
 All routes require authentication and the `ADMIN` role.
@@ -477,7 +594,7 @@ Rejection body:
 
 ---
 
-## 12. User reports
+## 13. User reports
 
 Base path: `/reports`  
 All routes require authentication.
@@ -522,7 +639,7 @@ Backend business rules include preventing users from reporting their own listing
 
 ---
 
-## 13. Admin reports and moderation
+## 14. Admin reports and moderation
 
 Base path: `/admin/reports`  
 All routes require authentication and the `ADMIN` role.
@@ -573,7 +690,7 @@ Workflow constraints:
 
 ---
 
-## 14. Frontend integration notes
+## 15. Frontend integration notes
 
 1. Centralize the API base URL and request client. Do not scatter absolute URLs through components.
 2. Keep access-token handling separate from refresh-token handling. Web refresh tokens are HttpOnly cookies; frontend JavaScript must not attempt to read them.
@@ -590,7 +707,7 @@ Workflow constraints:
 
 ---
 
-## 15. Backend source files used
+## 16. Backend source files used
 
 The route inventory and request validation details in this reference were derived from:
 
@@ -603,15 +720,16 @@ The route inventory and request validation details in this reference were derive
 - `src/modules/favorites/favorite.routes.ts` and `favorite.validation.ts`
 - `src/modules/inquiries/inquiry.routes.ts` and `inquiry.validation.ts`
 - `src/modules/verification/verification.routes.ts` and `verification.validation.ts`
+- `src/modules/agency/agency.routes.ts`, `agency-invitation.routes.ts`, `agency-member.routes.ts`, `agency-representation.routes.ts`, and `professional-licence.routes.ts`, with their matching validation/controller/service files
 - `src/modules/admin/admin.routes.ts`
 - `src/modules/reports/report.routes.ts`, `report.admin.routes.ts`, and `report.validation.ts`
 
-**Maintenance rule:** When a route, validation schema, role restriction, authentication flow, or controller response changes, update this reference in the same change set.
+**Maintenance rule:** When a route, validation schema, role restriction, authentication flow, or controller response changes, update this reference in the same change set. The individual invitation, member, and representation route paths are intentionally not guessed here; inspect the current route files and complete this inventory before implementing those frontend flows.
 
 
 ---
 
-## 16. Response contracts and examples
+## 17. Response contracts and examples
 
 This section records the response envelopes written by the controllers and the global error handler. Values such as IDs, dates, and nested database records below are illustrative; the envelope and field names reflect the controller implementation.
 
@@ -1049,7 +1167,7 @@ The current dashboard controller returns the authenticated admin user. It does n
 
 ---
 
-## 17. Error response contracts
+## 18. Error response contracts
 
 The global error handler defines these response formats.
 
