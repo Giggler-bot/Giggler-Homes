@@ -14,6 +14,7 @@ import {
   ownershipPropertyIdSchema,
   verificationDocumentUploadSchema,
   getVerificationDocumentSchema,
+  agencyFirmLicenceDocumentUploadSchema,
 } from "./verification.validation.js";
 
 import {
@@ -29,6 +30,7 @@ import {
   uploadBusinessVerificationDocumentController,
   uploadOwnershipVerificationDocumentController,
   uploadUserVerificationDocumentController,
+  uploadAgencyFirmLicenceDocumentController,
   getVerificationDocumentController,
 } from "./verificationDocument.controller.js";
 
@@ -123,6 +125,15 @@ verificationRouter.get(
   "/documents/:documentId",
   validateRequest(getVerificationDocumentSchema),
   getVerificationDocumentController,
+);
+
+// Agency FIRM licence documents
+verificationRouter.post(
+  "/agencies/:agencyId/professional-licences/:licenceId/documents",
+  verificationUpload.single("file"),
+  validateRequest(agencyFirmLicenceDocumentUploadSchema),
+  validateVerificationFile,
+  uploadAgencyFirmLicenceDocumentController,
 );
 
 export default verificationRouter;

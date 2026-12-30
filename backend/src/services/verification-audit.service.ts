@@ -1,3 +1,4 @@
+
 import {
   VerificationAuditAction,
   VerificationAuditActorType,
@@ -7,10 +8,9 @@ import {
 
 import { prisma } from "../lib/prisma.js";
 
-interface CreateVerificationAuditLogInput {
+interface CreateVerificationAuditLogBase {
   actorId: string;
   actorType: VerificationAuditActorType;
-  subjectUserId: string;
   verificationKind: VerificationAuditKind;
   verificationId: string;
   documentId?: string;
@@ -20,6 +20,19 @@ interface CreateVerificationAuditLogInput {
   userAgent?: string | null;
   retentionExpiresAt?: Date | null;
 }
+
+type VerificationAuditSubject =
+  | {
+      subjectUserId: string;
+      subjectAgencyId?: never;
+    }
+  | {
+      subjectUserId?: never;
+      subjectAgencyId: string;
+    };
+
+type CreateVerificationAuditLogInput =
+  CreateVerificationAuditLogBase & VerificationAuditSubject;
 
 type VerificationAuditClient = Pick<typeof prisma, "verificationAuditLog">;
 
@@ -47,6 +60,16 @@ export const createVerificationAuditLog = async (
   data: CreateVerificationAuditLogInput,
   db: VerificationAuditClient = prisma,
 ) => {
+  // Enforce the exactly-one-subject rule at the service layer too.
+  const hasUserSubject = typeof data.subjectUserId === "string";
+  const hasAgencySubject = typeof data.subjectAgencyId === "string";
+
+  if (hasUserSubject === hasAgencySubject) {
+    throw new Error(
+      "A verification audit log must have exactly one subject: user or agency.",
+    );
+  }
+
   const occurredAt = new Date();
 
   const retentionExpiresAt =
@@ -58,7 +81,8 @@ export const createVerificationAuditLog = async (
     data: {
       actorId: data.actorId,
       actorType: data.actorType,
-      subjectUserId: data.subjectUserId,
+      subjectUserId: data.subjectUserId ?? null,
+      subjectAgencyId: data.subjectAgencyId ?? null,
       verificationKind: data.verificationKind,
       verificationId: data.verificationId,
       documentId: data.documentId,

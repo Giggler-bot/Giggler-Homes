@@ -562,6 +562,150 @@ export const uploadBusinessVerificationDocument = async ({
   });
 };
 
+/**
+ * Upload the REAC licence document belonging to an agency's FIRM licence.
+ * Only an active agency OWNER can upload it.
+ */
+export const uploadAgencyFirmLicenceDocument = async ({
+  agencyId,
+  licenceId,
+  userId,
+  buffer,
+  mimeType,
+}: {
+  agencyId: string;
+  licenceId: string;
+  userId: string;
+  buffer: Buffer;
+  mimeType: string;
+}) => {
+  // Upload to private Cloudinary storage first.
+  const uploaded = await uploadVerificationDocument({ buffer, mimeType });
+
+  try {
+    const document = await prisma.$transaction(
+      async (tx) => {
+        // Lock agency first, then licence, and recheck authorization.
+        const agencyRows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id"
+          FROM "Agency"
+          WHERE "id" = ${agencyId}
+          FOR UPDATE
+        `;
+
+        if (agencyRows.length === 0) {
+          throw new AppError("Agency not found", 404);
+        }
+
+        const licenceRows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id"
+          FROM "ProfessionalLicence"
+          WHERE "id" = ${licenceId}
+          FOR UPDATE
+        `;
+
+        if (licenceRows.length === 0) {
+          throw new AppError("Professional licence not found", 404);
+        }
+
+        const licence = await tx.professionalLicence.findUnique({
+          where: { id: licenceId },
+          include: {
+            agency: {
+              select: {
+                id: true,
+                status: true,
+                deletedAt: true,
+                members: {
+                  where: {
+                    userId,
+                    role: "OWNER",
+                    status: "ACTIVE",
+                  },
+                  select: { id: true },
+                },
+              },
+            },
+          },
+        });
+
+        if (!licence || licence.agencyId !== agencyId) {
+          throw new AppError(
+            "Professional licence not found for this agency",
+            404,
+          );
+        }
+
+        if (licence.kind !== "FIRM" || !licence.agency) {
+          throw new AppError(
+            "This document can only be uploaded for an agency FIRM licence",
+            400,
+          );
+        }
+
+        if (licence.agency.deletedAt) {
+          throw new AppError("Agency not found", 404);
+        }
+
+        if (
+          licence.agency.status === "SUSPENDED" ||
+          licence.agency.status === "CLOSED"
+        ) {
+          throw new AppError(
+            "Documents cannot be uploaded for a suspended or closed agency",
+            409,
+          );
+        }
+
+        if (licence.agency.members.length === 0) {
+          throw new AppError(
+            "Only an active agency OWNER can upload its FIRM licence document",
+            403,
+          );
+        }
+
+        if (licence.status !== "PENDING_VERIFICATION") {
+          throw new AppError(
+            "Documents can only be uploaded while the licence is pending verification",
+            409,
+          );
+        }
+
+        return tx.verificationDocument.create({
+          data: {
+            storageKey: uploaded.storageKey,
+            fileUrl: null,
+            format: uploaded.format,
+            docType: "REAC_LICENCE",
+            professionalLicenceId: licence.id,
+          },
+        });
+      },
+      {
+        maxWait: 5000,
+        timeout: 10000,
+      },
+    );
+
+    return document;
+  } catch (error) {
+    // Prevent orphaned Cloudinary files if the database operation fails.
+    try {
+      await deleteVerificationDocument(uploaded.storageKey);
+    } catch (cleanupError) {
+      console.error(
+        "Failed to clean up agency FIRM licence document after database failure",
+        {
+          storageKey: uploaded.storageKey,
+          error: cleanupError,
+        },
+      );
+    }
+
+    throw error;
+  }
+};
+
 export const getVerificationDocumentDownloadUrl = async (
   documentId: string,
   userId: string,
@@ -596,6 +740,29 @@ export const getVerificationDocumentDownloadUrl = async (
             ownerId: true,
           },
         },
+        professionalLicence: {
+          select: {
+            id: true,
+            kind: true,
+            agencyId: true,
+            agency: {
+              select: {
+                id: true,
+                deletedAt: true,
+                members: {
+                  where: {
+                    userId,
+                    role: "OWNER",
+                    status: "ACTIVE",
+                  },
+                  select: {
+                    id: true,
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     });
 
@@ -605,7 +772,8 @@ export const getVerificationDocumentDownloadUrl = async (
 
     let verificationKind: VerificationAuditKind;
     let verificationId: string;
-    let subjectUserId: string;
+    let subjectUserId: string | undefined;
+    let subjectAgencyId: string | undefined;
     let isAuthorized = isAdmin;
 
     if (document.userVerification) {
@@ -622,8 +790,7 @@ export const getVerificationDocumentDownloadUrl = async (
 
       // Preserve the existing authorization rule.
       isAuthorized =
-        isAuthorized ||
-        document.ownershipVerification.submittedById === userId;
+        isAuthorized || document.ownershipVerification.submittedById === userId;
     } else if (document.businessVerification) {
       verificationKind = VerificationAuditKind.BUSINESS;
       verificationId = document.businessVerification.id;
@@ -631,6 +798,22 @@ export const getVerificationDocumentDownloadUrl = async (
 
       isAuthorized =
         isAuthorized || document.businessVerification.ownerId === userId;
+    } else if (document.professionalLicence) {
+      const licence = document.professionalLicence;
+
+      if (licence.kind !== "FIRM" || !licence.agencyId || !licence.agency) {
+        throw new AppError("Invalid agency FIRM licence document", 500);
+      }
+
+      if (licence.agency.deletedAt && !isAdmin) {
+        throw new AppError("Agency not found", 404);
+      }
+
+      verificationKind = VerificationAuditKind.LICENCE;
+      verificationId = licence.id;
+      subjectAgencyId = licence.agencyId;
+
+      isAuthorized = isAuthorized || licence.agency.members.length > 0;
     } else {
       throw new AppError(
         "Verification document is not linked to a verification record",
@@ -646,10 +829,7 @@ export const getVerificationDocumentDownloadUrl = async (
     }
 
     if (!document.format) {
-      throw new AppError(
-        "Document format is unavailable for download",
-        409,
-      );
+      throw new AppError("Document format is unavailable for download", 409);
     }
 
     const expiresAt = Math.floor(Date.now() / 1000) + 300;
@@ -670,14 +850,14 @@ export const getVerificationDocumentDownloadUrl = async (
         actorType: isAdmin
           ? VerificationAuditActorType.ADMIN
           : VerificationAuditActorType.USER,
-        subjectUserId,
+        ...(subjectAgencyId
+          ? { subjectAgencyId }
+          : { subjectUserId: subjectUserId! }),
         verificationKind,
         verificationId,
         documentId: document.id,
         action: VerificationAuditAction.DOCUMENT_URL_ISSUED,
-        ...(isAdmin
-          ? { reason: VerificationAuditReason.REVIEW }
-          : {}),
+        ...(isAdmin ? { reason: VerificationAuditReason.REVIEW } : {}),
         ipAddress,
         userAgent,
       },
@@ -693,4 +873,3 @@ export const getVerificationDocumentDownloadUrl = async (
     };
   });
 };
-

@@ -98,3 +98,13 @@ export const verificationQueuePaginationSchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
   }),
 });
+
+export const agencyFirmLicenceDocumentUploadSchema = z.object({
+  params: z.object({
+    agencyId: z.uuid(),
+    licenceId: z.uuid(),
+  }),
+  body: z.object({
+    docType: z.literal("REAC_LICENCE"),
+  }),
+});
